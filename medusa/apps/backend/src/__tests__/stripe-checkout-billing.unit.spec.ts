@@ -240,4 +240,24 @@ describe("Stripe Checkout billing-address webhook", () => {
     expect(run).toHaveBeenCalledTimes(1)
     expect(emit).toHaveBeenCalledTimes(2)
   })
+
+  it("returns 500 on a simulated journal failure after confirmed payment and accepts explicit replay after recovery", async () => {
+    // Simulates the workflow rejecting an UPDATE because its SQL capture failed.
+    // The workflow and event bus are doubles; no Order is created by this test.
+    run.mockRejectedValueOnce(new Error("simulated capture journal unavailable"))
+      .mockResolvedValue(undefined)
+    const { req, emit } = signedRequest()
+    const failed = response()
+    await POST(req, failed)
+    expect(failed.status).toHaveBeenCalledWith(500)
+    expect(failed.sendStatus).not.toHaveBeenCalled()
+    expect(emit).not.toHaveBeenCalled()
+
+    const recovered = response()
+    await POST(req, recovered)
+    expect(recovered.sendStatus).toHaveBeenCalledWith(200)
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(emit).toHaveBeenCalledTimes(1)
+    expect(emit.mock.calls[0][0].data.payload.data.id).toBe(req.body.id)
+  })
 })

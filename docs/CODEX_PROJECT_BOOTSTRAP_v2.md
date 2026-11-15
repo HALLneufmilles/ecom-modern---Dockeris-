@@ -1,8 +1,47 @@
 # CODEX_PROJECT_BOOTSTRAP.md
 
-**Version : 1.1**  
+**Version : v2**  
+**Date de publication : 15/11/2026**  
 **Statut : document générique évolutif**  
 **Objectif : préparer méthodiquement un nouveau projet avant les modifications de code importantes.**
+
+---
+
+## Table des matières
+
+- [Suivi des modifications](#suivi-des-modifications)
+- [1. Rôle de ce document](#1-rôle-de-ce-document)
+- [2. Principe général](#2-principe-général)
+- [3. Deux modes de démarrage](#3-deux-modes-de-démarrage)
+- [4. Phase 0 — Sécurité et état initial](#4-phase-0--sécurité-et-état-initial)
+- [5. Phase 1 — Découverte du dépôt](#5-phase-1--découverte-du-dépôt)
+- [6. Phase 2 — Cartographie fonctionnelle](#6-phase-2--cartographie-fonctionnelle)
+- [7. Phase 3 — Cartographie technique](#7-phase-3--cartographie-technique)
+- [8. Phase 4 — Identifier les décisions structurantes manquantes](#8-phase-4--identifier-les-décisions-structurantes-manquantes)
+- [9. Protocole de décision avec l'utilisateur](#9-protocole-de-décision-avec-lutilisateur)
+- [10. Phase 5 — Produire les documents de référence](#10-phase-5--produire-les-documents-de-référence)
+- [11. Phase 6 — Construire le filet de sécurité](#11-phase-6--construire-le-filet-de-sécurité)
+- [12. Phase 7 — Préparer l'environnement de travail](#12-phase-7--préparer-lenvironnement-de-travail)
+- [13. Phase 8 — Identifier, regrouper et hiérarchiser les objectifs](#13-phase-8--identifier-regrouper-et-hiérarchiser-les-objectifs)
+- [14. Règle de frontière fonctionnelle stable](#14-règle-de-frontière-fonctionnelle-stable)
+- [15. Boucle de développement autonome](#15-boucle-de-développement-autonome)
+- [16. Gestion des tests et du navigateur](#16-gestion-des-tests-et-du-navigateur)
+- [17. Gestion Git générique](#17-gestion-git-générique)
+- [18. Sécurité](#18-sécurité)
+- [19. Documentation : règle de sobriété](#19-documentation--règle-de-sobriété)
+- [20. Critères de fin du bootstrap](#20-critères-de-fin-du-bootstrap)
+- [21. Rapport de fin de bootstrap](#21-rapport-de-fin-de-bootstrap)
+- [22. Prompt minimal pour utiliser ce document](#22-prompt-minimal-pour-utiliser-ce-document)
+- [23. Évolution de ce document](#23-évolution-de-ce-document)
+- [Historique des versions](#historique-des-versions)
+
+---
+
+## Suivi des modifications
+
+| Version | Date de publication | Modification | Chapitre / paragraphe concerné |
+| --- | --- | --- | --- |
+| v2 | 15/11/2026 | Ajout de la table des matières et du tableau de suivi ; maintien de l’historique des versions 1.0 et 1.1 et des règles méthodologiques existantes. | Table des matières ; Suivi des modifications ; Historique des versions |
 
 ---
 
@@ -772,6 +811,10 @@ Ne pas y ajouter une règle uniquement parce qu'elle est utile à un projet part
 ---
 
 ## Historique des versions
+
+### v2 — 2026-11-15
+
+Ajout de la table des matières et du tableau de suivi des modifications, sans changement de règles méthodologiques.
 
 ### 1.1 — 2026-09-09
 

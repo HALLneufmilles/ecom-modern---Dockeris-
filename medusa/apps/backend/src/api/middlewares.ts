@@ -10,6 +10,9 @@ import {
 } from "../modules/managed-media"
 import type ManagedMediaModuleService from "../modules/managed-media/service"
 import {
+  rejectNativeCheckoutWebhook, rejectUnprotectedCartCompletion, installAdminCheckoutRefundGuard,
+} from "../modules/stripe-reconciliation/checkout-entry-guards"
+import {
   protectPaymentCollection,
   protectStoreCartBody,
   protectStoreCartPath,
@@ -111,6 +114,21 @@ export default defineMiddlewares({
     {
       matcher: "/store/carts/*",
       middlewares: [protectStoreCartPath],
+    },
+    {
+      matcher: "/store/carts/:id/complete",
+      methods: ["POST"],
+      middlewares: [rejectUnprotectedCartCompletion],
+    },
+    {
+      matcher: "/hooks/payment/:provider",
+      methods: ["POST"],
+      middlewares: [rejectNativeCheckoutWebhook],
+    },
+    {
+      matcher: "/admin/payments/:id/refund",
+      methods: ["POST"],
+      middlewares: [installAdminCheckoutRefundGuard],
     },
     {
       matcher: "/store/orders/*",

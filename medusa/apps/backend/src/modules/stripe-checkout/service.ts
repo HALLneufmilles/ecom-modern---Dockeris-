@@ -1,4 +1,5 @@
 import Stripe from "stripe"
+import { currentRefundOperation } from "../stripe-reconciliation/refund-recovery"
 import type {
   AuthorizePaymentInput,
   AuthorizePaymentOutput,
@@ -31,6 +32,7 @@ import {
 type StripeCheckoutOptions = {
   apiKey: string
   webhookSecret?: string
+  environment?: string
 }
 
 type CheckoutProjectionLine = {
@@ -108,6 +110,11 @@ class StripeCheckoutProviderService extends AbstractPaymentProvider<StripeChecko
     super(container, options)
     this.options_ = options
     this.stripe_ = new Stripe(options.apiKey)
+    if (options.environment !== "test" && options.environment !== "production") {
+      console.warn(
+        "STRIPE_CHECKOUT_ENVIRONMENT is missing or invalid; Stripe Checkout metadata markers are disabled."
+      )
+    }
   }
 
   private sessionStatus(session: Stripe.Checkout.Session): PaymentSessionStatus {
@@ -172,6 +179,10 @@ class StripeCheckoutProviderService extends AbstractPaymentProvider<StripeChecko
       medusa_payment_collection_id: projection.payment_collection_id!,
       medusa_payment_session_id: projection.session_id!,
       medusa_expected_total: String(expectedAmount),
+    }
+    if (this.options_.environment === "test" || this.options_.environment === "production") {
+      metadata.mvdw_project = "MVDW"
+      metadata.mvdw_stripe_environment = this.options_.environment
     }
     const idempotencyKey = context?.idempotency_key
     const stripeLineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = projection.lineItems.map((line) => ({
@@ -245,11 +256,19 @@ class StripeCheckoutProviderService extends AbstractPaymentProvider<StripeChecko
   }
 
   async authorizePayment(input: AuthorizePaymentInput): Promise<AuthorizePaymentOutput> {
+    if (process.env.MVDW_PAY_PROTECTION_ENABLED === "true") {
+      const { assertProtectedCheckout } = require("../stripe-reconciliation/checkout-protection") as typeof import("../stripe-reconciliation/checkout-protection")
+      assertProtectedCheckout()
+    }
     const result = await this.getPaymentStatus(input)
     return { status: result.status, data: result.data }
   }
 
   async capturePayment(input: CapturePaymentInput): Promise<CapturePaymentOutput> {
+    if (process.env.MVDW_PAY_PROTECTION_ENABLED === "true") {
+      const { assertProtectedCheckout } = require("../stripe-reconciliation/checkout-protection") as typeof import("../stripe-reconciliation/checkout-protection")
+      assertProtectedCheckout()
+    }
     const result = await this.getPaymentStatus(input)
     if (result.status !== PaymentSessionStatus.CAPTURED) {
       throw new Error("Stripe Checkout payment has not been captured")
@@ -265,10 +284,46 @@ class StripeCheckoutProviderService extends AbstractPaymentProvider<StripeChecko
       ? session.payment_intent
       : session.payment_intent?.id
     if (!paymentIntentId || !session.currency) throw new Error("Missing Stripe PaymentIntent for refund")
-    await this.stripe_.refunds.create({
+    const recovery = currentRefundOperation()
+    let adminContext: {database:any;paymentId:string} | undefined
+    if (process.env.MVDW_PAY_PROTECTION_ENABLED === "true") {
+      const { assertProtectedRefund, currentAdminRefund } = require("../stripe-reconciliation/checkout-protection") as typeof import("../stripe-reconciliation/checkout-protection")
+      assertProtectedRefund(recovery)
+      adminContext=currentAdminRefund()
+    }
+    const nativeRefundId = context?.idempotency_key
+    if (recovery && !nativeRefundId) throw new Error("Missing native refund identity")
+    // The native Payment module passes refund.raw_amount (BigNumberRawValue).
+    // Decode that documented Medusa representation before the existing checks.
+    const minor = toSmallestUnit(new BigNumber(amount), session.currency)
+    if (adminContext) {
+      if (!nativeRefundId || minor<=0) throw Error("Missing Admin refund identity or amount")
+      await adminContext.database.raw(
+        "INSERT INTO reconciliation_admin_refund(native_refund_id,payment_id,payment_intent_id,amount_minor,currency) VALUES (?,?,?,?,?)",
+        [nativeRefundId,adminContext.paymentId,paymentIntentId,minor,session.currency]
+      )
+    }
+    const knownRefundId = recovery && await recovery.startStripeRefund({
+      intent: paymentIntentId, currency: session.currency, minor,
+    })
+    const refund = knownRefundId ? await this.stripe_.refunds.retrieve(knownRefundId) : await this.stripe_.refunds.create({
       payment_intent: paymentIntentId,
-      amount: toSmallestUnit(amount, session.currency),
-    }, context?.idempotency_key ? { idempotencyKey: context.idempotency_key } : undefined)
+      amount: minor,
+      ...(adminContext ? {metadata:{mvdw_refund_operation:nativeRefundId!}} : {}),
+    }, recovery?.key ? { idempotencyKey: recovery.key } : context?.idempotency_key ? { idempotencyKey: context.idempotency_key } : undefined)
+    if (recovery || adminContext) {
+      const returnedIntent = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id
+      if (!/^re_[A-Za-z0-9_]+$/.test(refund.id) || (knownRefundId && knownRefundId !== refund.id)
+        || refund.amount !== minor || refund.currency !== session.currency || returnedIntent !== paymentIntentId
+        || !refund.status) throw new Error("Inconsistent Stripe refund evidence")
+      if (recovery) await recovery.recordStripeRefund(refund.id, refund.status)
+      if (adminContext) await adminContext.database.raw(
+        "UPDATE reconciliation_admin_refund SET stripe_refund_id=?,stripe_status=?,updated_at=clock_timestamp() WHERE native_refund_id=?",
+        [refund.id,refund.status,nativeRefundId]
+      )
+      if (refund.status !== "succeeded") throw new Error("Stripe refund requires reconciliation")
+      if (recovery) await recovery.confirm(nativeRefundId!)
+    }
     return { data: { ...data, payment_intent: paymentIntentId } }
   }
 
@@ -297,6 +352,10 @@ class StripeCheckoutProviderService extends AbstractPaymentProvider<StripeChecko
   }
 
   async getWebhookActionAndData(payload: ProviderWebhookPayload["payload"]): Promise<WebhookActionResult> {
+    if (process.env.MVDW_PAY_PROTECTION_ENABLED === "true") {
+      const { assertProtectedCheckout } = require("../stripe-reconciliation/checkout-protection") as typeof import("../stripe-reconciliation/checkout-protection")
+      assertProtectedCheckout()
+    }
     if (!this.options_.webhookSecret) throw new Error("STRIPE_WEBHOOK_SECRET is not configured")
     const signature = payload.headers["stripe-signature"]
     if (typeof signature !== "string") throw new Error("Missing Stripe webhook signature")

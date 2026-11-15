@@ -1,4 +1,4 @@
-# INFRASTRUCTURE MEDUSA + STOREFRONT — v9
+# INFRASTRUCTURE MEDUSA + STOREFRONT — v10
 
 ## Table des matières
 
@@ -32,9 +32,17 @@
 14. [Socle e-commerce MVDW configurable et évolution multi-vendeur](#14-socle-e-commerce-mvdw-configurable-et-évolution-multi-vendeur)
 15. [Architecture locale Docker / Docker Compose](#15-architecture-locale-docker--docker-compose)
     - [15.12 PostgreSQL : module guest-order-access et migrations](#1512-postgresql--module-guest-order-access-et-migrations)
+    - [15.13 Comprendre MedusaJS, PostgreSQL, les conteneurs et les données](#1513-comprendre-medusajs-postgresql-les-conteneurs-et-les-données)
+    - [15.14 Bac à sable PostgreSQL jetable — démarche et bilan R6.4.22](#1514-bac-à-sable-postgresql-jetable--démarche-et-bilan-r6422)
+    - [15.14.6 Capture R6.3 : tracer les modifications dans le bac à sable](#15146-capture-r63--tracer-les-modifications-dans-le-bac-à-sable)
+    - [15.14.7 Protéger la capture R6.3 : rôles et droits PostgreSQL](#15147-protéger-la-capture-r63--rôles-et-droits-postgresql)
+    - [15.14.8 Laboratoire A2 réutilisable : image Linux, campagnes successives et fin du transfert massif Windows](#15148-laboratoire-a2-réutilisable--image-linux-campagnes-successives-et-fin-du-transfert-massif-windows)
+    - [15.14.9 Ce que le laboratoire A2 valide désormais, et ce qu’il ne valide pas encore](#15149-ce-que-le-laboratoire-a2-valide-désormais-et-ce-quil-ne-valide-pas-encore)
+    - [15.14.10 État A2 du 15/11/2026 : validation et activation locale](#151410-état-a2-du-15112026--validation-et-activation-locale)
 16. [Paiement Stripe, webhook et création d’Order Medusa](#16-paiement-stripe-webhook-et-création-dorder-medusa)
     - [16.14 Statut du paiement invité dans la phase A](#1614-statut-du-paiement-invité-dans-la-phase-a)
     - [16.15 Accès aux Orders invitées : jetons et sessions internes](#1615-accès-aux-orders-invitées--jetons-et-sessions-internes)
+    - [16.16 État du parcours Stripe Checkout A2 au 15/11/2026](#1616-état-du-parcours-stripe-checkout-a2-au-15112026)
 17. [Sources techniques principales](#17-sources-techniques-principales)
 
 ---
@@ -43,6 +51,11 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v10 | 15/11/2026 | Actualisation de l’état A2 : séparation des Payment Collections validée sur ressources jetables puis activée localement, rôle PostgreSQL restreint, synchronisation de signature Stripe CLI, commandes tests nº 40–42 et retour navigateur corrigé. PAY-01, PAY-02 et A2 restent ouverts. | `15.14.10 État A2 du 15/11/2026` ; `16.7 Développement local` ; `16.9 Retour navigateur` ; `16.16 État du parcours Checkout A2` ; table des matières |
+| v10 | 15/11/2026 | 07/11/2026 — Ajout du fonctionnement du laboratoire A2 réutilisable : fin du transfert massif des dépendances Windows, réutilisation d’une image Linux locale, déroulement des deux campagnes successives, résultats validés sur le PC et limites restantes. Ajout du schéma explicatif correspondant. | `15.14.8 Laboratoire A2 réutilisable`, `15.14.9 Ce que le laboratoire A2 valide désormais`, table des matières ; image `./images/architecture/15-14-8-image-linux-reutilisable.png` |
+| v10 | 15/11/2026 | 06/11/2026 — Clarification du vocabulaire « capture R6.3 » et de ses composants techniques ; explication pédagogique des rôles PostgreSQL, des comptes et mots de passe, des risques liés à la propriété des tables et de la séparation autorisée uniquement en bac à sable. | `15.14.7 Rôles et droits PostgreSQL` ; table des matières |
+| v10 | 15/11/2026 | 06/11/2026 — Complément sur la capture transactionnelle R6.3 : distinction avec la restauration du schéma, triggers PostgreSQL, journal des modifications, métaphore de l’entrepôt, validation expérimentale sur sept tables et limites avant intégration durable. Clarification du caractère historique du contrôle R6.4.22. | `15.14.5 Limites de R6.4.22`, `15.14.6 Capture R6.3` ; table des matières |
+| v10 | 15/11/2026 | 06/11/2026 — Ajout pédagogique sur la séparation des conteneurs MedusaJS et PostgreSQL, le serveur/la base/le schéma/les tables/les index/les archives et les migrations ; métaphores du magasin et de l’entrepôt, de la maison et de la voiture ; méthode, incidents, preuves et résultat de la restauration PostgreSQL jetable R6.4.22. | `15.13 Comprendre les composants et les données`, `15.14 Bac à sable PostgreSQL jetable` ; table des matières |
 | v9 | 30/10/2026 | Documentation du module interne `guest-order-access`, des jetons/sessions invitées, des deux migrations PostgreSQL et de leur application contrôlée ; statut du paiement invité et choix futur de Resend pour les e-mails transactionnels. | `3.2 Email transactionnel`, `5.1 Configuration production`, `7. Options`, `14.4 Providers`, `15.12 PostgreSQL`, `16.14 Paiement invité`, `16.15 Orders invitées` |
 | v8 | 09/10/2026 | Mise à jour de la référence de tests Playwright à 35 scénarios déclarés et documentation du reset Checkout, de la remise à zéro de la livraison entre sessions Checkout et du remplacement exclusif Standard ↔ Express. | `16. Paiement Stripe, webhook et création d’Order Medusa` — `16.13 Tests associés` |
 
@@ -51,7 +64,7 @@
 > Document technique de référence pour l’infrastructure e-commerce basée sur Medusa et son storefront.
 > Le `README.md` principal reste centré sur l’utilisation quotidienne, le démarrage, l’arrêt, le développement, les tests et la maintenance courante.
 >
-> **Version documentaire : v9 — mise à jour du 30/10/2026.**
+> **Version documentaire : v10 — mise à jour du 15/11/2026.**
 > **Dernière mise à jour des tarifs et choix de stockage médias : septembre 2026.**
 > Les tarifs externes doivent être revérifiés avant tout devis client.
 >
@@ -1134,6 +1147,563 @@ Après la migration du 30/10/2026, les vérifications en lecture seule ont confi
 
 Les tests d'intégration avec **une base PostgreSQL temporaire** ont réussi avant l'application locale. Cela ne signifie pas qu'une nouvelle suite complète a été exécutée après l'application à `medusa` ; la vérification post-migration portait sur le schéma et la santé du service.
 
+### 15.13 Comprendre MedusaJS, PostgreSQL, les conteneurs et les données
+
+Cette partie est une explication de l’architecture **déjà en place**, et non une proposition pour la reconstruire. La confusion principale à éviter est la suivante : **MedusaJS n’est pas à l’intérieur de PostgreSQL, et PostgreSQL n’est pas à l’intérieur du conteneur MedusaJS.** Ce sont deux logiciels différents, utilisés dans deux conteneurs distincts, qui communiquent sur le réseau.
+
+#### 15.13.1 Qui fait quoi ? Deux conteneurs séparés
+
+```text
+PC de développement — Docker Engine
+│
+└── Projet Docker Compose ecom-modern-dockerise
+    │
+    ├── Conteneur MedusaJS
+    │   └── Backend e-commerce : API, paniers, règles métier,
+    │       gestion des produits, stocks, commandes et paiements
+    │
+    └── Conteneur PostgreSQL principal
+        └── Serveur PostgreSQL
+            └── Base de données « medusa »
+                ├── Tables et relations
+                ├── Colonnes et types
+                ├── Index et contraintes
+                └── Données commerciales enregistrées
+
+Communication : MedusaJS ⇄ PostgreSQL, par le réseau.
+Aucun de ces deux conteneurs n'est contenu dans l'autre.
+```
+
+Le **conteneur** est l’environnement dans lequel s’exécute un logiciel. Le **serveur PostgreSQL** est le logiciel de gestion de bases de données exécuté dans son conteneur. Une **base de données** est un ensemble organisé d’objets et de données administré par ce serveur ; ce n’est pas un conteneur supplémentaire. Un même serveur PostgreSQL peut gérer plusieurs bases de données.
+
+De même, le **schéma de la base utilisée par MedusaJS** n’est pas une copie du programme MedusaJS : c’est l’organisation des objets PostgreSQL dont MedusaJS a besoin. Dans le vocabulaire SQL, `public` désigne aussi un *schéma* au sens strict, c’est-à-dire un espace de noms à l’intérieur d’une base. Dans cette section, « structure » ou « schéma de la base » désigne plus largement les tables, colonnes, contraintes, index et autres objets décrits par l’archive.
+
+#### 15.13.2 Métaphore du magasin et de l’entrepôt
+
+Imaginons **deux bâtiments séparés**, reliés par une route :
+
+- **Le magasin, c’est MedusaJS.** Il organise le commerce : préparer un panier, calculer un total, enregistrer une commande et suivre son état.
+- **L’entrepôt, c’est PostgreSQL.** Il conserve les informations dont le magasin a besoin. Le magasin lui demande de retrouver ou de ranger des informations ; l’entrepôt ne décide pas à sa place comment conduire une vente.
+- **La route, c’est la communication réseau** entre les deux conteneurs.
+- **Le plan de rangement de l’entrepôt, c’est la structure de la base PostgreSQL utilisée par MedusaJS.** Les marchandises et les dossiers rangés représentent les données.
+
+Ce n’est **pas** un magasin qui contient un entrepôt, ni un entrepôt qui contient le magasin. Les bâtiments sont autonomes, mais collaborent. Cette image explique pourquoi nous conservons un conteneur MedusaJS et un conteneur PostgreSQL séparés.
+
+#### 15.13.3 Métaphore de la maison : plan, structure et contenu
+
+Pour comprendre ce qu’est une archive de *schéma*, imaginons une maison :
+
+- **Les plans** décrivent les pièces, les portes et les ouvertures : c’est la **structure de la base**, avec ses tables, colonnes, types, contraintes et index.
+- **Les meubles et les objets** correspondent aux **données** : produits enregistrés, clients, paniers, commandes, etc.
+- **Une archive du schéma seul** ressemble à un dossier contenant les plans de construction, **sans les meubles**.
+- **Restaurer le schéma** revient à reconstruire la structure de la maison sur un autre terrain, sans transporter les biens de ses occupants.
+
+Cette métaphore concerne **uniquement la base PostgreSQL**. Elle ne signifie pas que le logiciel MedusaJS est une maison installée dans PostgreSQL. La métaphore du magasin et de l’entrepôt reste la référence pour la séparation des logiciels.
+
+#### 15.13.4 Petit dictionnaire PostgreSQL, avec des exemples
+
+| Notion | Définition accessible | Image mentale |
+| --- | --- | --- |
+| **Table** | Ensemble d’informations d’une même famille, par exemple les commandes. | Une feuille de calcul avec des lignes et des colonnes. |
+| **Colonne** | Type d’information défini pour chaque ligne, par exemple un identifiant ou une date. | Une colonne « Date » sur une feuille de calcul. |
+| **Ligne** | Enregistrement particulier contenu dans une table. | Une commande inscrite sur une ligne. |
+| **Relation** | Terme PostgreSQL employé pour différents objets, notamment tables, index, vues et séquences selon le contexte ; à ne pas confondre automatiquement avec « table ». | Le catalogue des différents éléments du bâtiment. |
+| **Index** | Structure complémentaire qui aide PostgreSQL à retrouver ou classer efficacement des lignes selon certains critères. | L’index d’un livre : on cherche un sujet sans relire toutes les pages. |
+| **Contrainte** | Règle imposée aux données ou aux relations entre tables. | Une règle de classement que personne ne peut ignorer. |
+| **Catalogue système** | Tables internes de PostgreSQL décrivant les objets et leurs propriétés. | Le registre technique de l’entrepôt. |
+| **Archive / dump** | Sauvegarde produite dans un format permettant une restauration ; elle peut contenir les données ou seulement la structure selon les options choisies. | Un dossier de plans, éventuellement accompagné de son inventaire. |
+| **TOC** (*Table of Contents*) | Inventaire des objets d’une archive PostgreSQL ; une entrée TOC n’est pas forcément une table. | La liste détaillée des éléments à reconstruire. |
+| **Restauration** | Opération qui recrée des objets PostgreSQL à partir de l’archive. | Construire sur un terrain d’essai à partir des plans. |
+| **Migration** | Modification contrôlée de la structure d’une base existante ; lorsqu’elle est appliquée, elle agit sur la base cible. | Réaménager un bâtiment en service, en conservant ce qui doit l’être. |
+| **Empreinte SHA-256** | Résumé cryptographique utilisé pour vérifier qu’un fichier n’a pas changé par rapport à une référence connue. | Un scellé de contrôle sur le dossier de plans ; ce n’est pas un mot de passe. |
+
+**Un index n’est ni une table de commandes ni une copie du programme MedusaJS.** Un index *B-tree* organise des clés dans une structure en arbre pour accélérer certaines recherches et tris ; il ne garantit pas que toutes les requêtes l’utiliseront. Par exemple, l’index `IDX_workflow_execution_updated_at_retention_time` aide PostgreSQL à utiliser certains critères portant sur les exécutions de workflows. Il porte sur les colonnes `updated_at` et `retention_time` et ne retient que les lignes répondant à un prédicat, notamment des états déterminés et des conditions sur les valeurs `NULL`. Cette structure permet au moteur de rechercher plus efficacement des lignes concernées, mais sa définition doit rester correcte.
+
+Une **migration** n’est pas une restauration : elle modifie le bâtiment existant. Une **restauration de schéma dans un conteneur jetable** construit une copie de sa structure ailleurs. La prudence nécessaire pour appliquer des migrations au PostgreSQL principal reste décrite en **15.12** ; le bac à sable ci-dessous ne remplace pas ces précautions.
+
+### 15.14 Bac à sable PostgreSQL jetable — démarche et bilan R6.4.22
+
+#### 15.14.1 Pourquoi cette expérience ? Métaphore de la voiture et de l’atelier
+
+La mission A2, notamment PAY-01 / PAY-02, doit préparer des contrôles concernant les paiements Stripe, leur rapprochement avec les Orders Medusa et les situations d’échec. Avant de tester ces mécanismes, il fallait disposer d’une façon fiable de reproduire et de vérifier **la structure PostgreSQL réelle** sans prendre de risque pour la base principale.
+
+Imaginons notre application e-commerce comme une **voiture en service**, dont nous voulons contrôler le freinage :
+
+- **La voiture principale** représente notre application existante et ses données, qu’il ne faut pas endommager.
+- **L’atelier d’essai** représente l’environnement temporaire et isolé où l’on peut effectuer des contrôles.
+- **Le banc d’essai PostgreSQL** reproduit une partie précise du système : l’organisation de la base de données.
+
+**Nous n’avons pas reconstruit une deuxième voiture entière.** Pour R6.4.22, nous avons créé **un conteneur PostgreSQL jetable uniquement**, puis une base temporaire à l’intérieur. **Aucun conteneur MedusaJS jetable n’a été créé ; le backend MedusaJS existant n’a pas été réécrit ni remplacé.**
+
+```text
+ENVIRONNEMENT EXISTANT (conservé)
+┌─────────────────────────┐       ┌───────────────────────────┐
+│ Conteneur MedusaJS      │  ⇄    │ Conteneur PostgreSQL      │
+│ Backend e-commerce      │ réseau│ principal : base « medusa »│
+└─────────────────────────┘       └───────────────────────────┘
+                                               │
+                                               │ archive de STRUCTURE
+                                               ▼
+                                 ┌───────────────────────────┐
+                                 │ Archive du schéma seul    │
+                                 │ Pas de données métier     │
+                                 └───────────────────────────┘
+                                               │
+                                               ▼
+BAC À SABLE (créé seulement pendant la vérification)
+┌───────────────────────────────────────────────────────────┐
+│ Conteneur PostgreSQL JETABLE                             │
+│   └── Serveur PostgreSQL                                  │
+│       └── Base de données temporaire                      │
+│           └── Structure restaurée et comparée            │
+└───────────────────────────────────────────────────────────┘
+                  │
+                  ▼
+     Suppression et vérification du nettoyage
+```
+
+Le conteneur jetable **ne remplace pas** le conteneur PostgreSQL principal. Le fait de restaurer le schéma ne signifie pas que MedusaJS s’exécute dans ce nouveau conteneur. C’est **une préparation technique aux futurs tests de paiement**, et non la preuve que ces tests de paiement ont été exécutés.
+
+#### 15.14.2 Comment avons-nous procédé ?
+
+**Périmètre :** expérience de validation R6.4.22, archive de schéma PostgreSQL 15.19, sans copie des lignes commerciales ni simulation de paiement Stripe.
+
+1. **Préparer une archive de référence.** L’archive `schema.dump` décrit les objets du schéma. Elle est accompagnée de `review.sql` (définitions SQL), `source-inventory.json` (inventaire de référence), `toc.txt` (sommaire des objets) et `manifest.json` (identifiants techniques et références). Tous ces éléments sont conservés dans `experiments/pay-isolation/schema-artifacts/412d8ae9-ac22-4bab-a691-7d7cc7d25b48/`.
+2. **Vérifier avant toute restauration.** Le processus compare les empreintes SHA-256 approuvées, contrôle la cohérence de l’inventaire et de l’archive, puis vérifie l’identité de Docker Engine, de l’image et du conteneur visés. Une correspondance manquante doit interrompre l’opération.
+3. **Créer une cible réellement temporaire.** Le programme `experiments/pay-isolation/schema-copy.cjs` crée, via Docker Engine, **un nouveau conteneur PostgreSQL**, avec une identité propre et un nom `mvdw-schema-pg-…`. La base créée à l’intérieur porte un nom temporaire `mvdw_schema_it_…`.
+4. **Isoler cette cible.** Le conteneur de test utilise le réseau `none`, sans port publié ; un stockage temporaire `tmpfs` est contrôlé. Le processus vérifie l’identité et les montages de la cible. Il ne réutilise ni le conteneur principal ni son volume persistant.
+5. **Restaurer uniquement la structure.** PostgreSQL reconstruit les objets définis dans l’archive. Ce n’est pas l’installation d’un nouveau backend MedusaJS et ce n’est pas une migration sur la base `medusa` principale.
+6. **Relever et comparer.** Le processus vérifie le catalogue du PostgreSQL jetable, ses objets, les définitions SQL réexportées et les propriétés de l’index concerné. Le script `workflow-index-evidence.sql` fournit les métadonnées techniques nécessaires ; la comparaison doit rester stricte.
+7. **Supprimer puis confirmer.** Le programme réinspecte l’identité du conteneur temporaire, le supprime par son identifiant complet, puis confirme auprès de Docker Engine qu’il n’existe plus. L’absence du message de nettoyage interdit de considérer la validation comme terminée.
+8. **Vérifier l’intégrité du dépôt.** `validate-workflow-index.ps1` contrôle à nouveau l’état Git et les empreintes SHA-256 des fichiers de référence et des fichiers de code surveillés. Les journaux de l’expérience sont conservés dans le dossier ignoré prévu à cet effet.
+
+La connexion exceptionnelle au **PostgreSQL principal** a été limitée à **une collecte de métadonnées en lecture seule**, exécutée manuellement après examen du SQL et de la commande. Les données métier n’ont pas été consultées. La restauration ultérieure a utilisé le conteneur jetable : elle n’a nécessité aucune nouvelle collecte sur la source. Cette exception ponctuelle ne constitue **pas** une autorisation générale d’interroger la base principale.
+
+#### 15.14.3 Les problèmes rencontrés et leurs solutions
+
+**A. Un seul index bloquait une restauration pourtant très proche de la référence.**
+
+La comparaison stricte repérait une seule différence dans l’inventaire : `relations.155.indexes.7`, correspondant à `public.workflow_execution` et à l’index `IDX_workflow_execution_updated_at_retention_time`. Les deux définitions SQL n’étaient pas textuellement identiques. Le programme refusait donc d’approuver la restauration : c’était **une protection qui fonctionnait**, pas une raison de supprimer le contrôle.
+
+**Métaphore de la maison :** deux équipes ont construit un même élément en suivant des instructions écrites différemment. Avant de déclarer les deux constructions équivalentes, il faut mesurer les dimensions et vérifier les matériaux, et non simplement effacer la différence dans le rapport.
+
+**B. Pourquoi les définitions de l’index semblaient différentes.**
+
+Le **prédicat** est la condition `WHERE` qui décide quelles lignes appartiennent à cet index ; `NULL` signifie qu’une valeur est absente. Une **conversion de type** (*cast*) change la représentation de type attendue par SQL, par exemple de `varchar` (texte de longueur variable) vers `text` (texte).
+
+Le prédicat compare l’état de l’exécution aux valeurs `done`, `failed` et `reverted`. Dans l’expression source, PostgreSQL représente une conversion du tableau `varchar[]` vers `text[]` par `ARRAYCOERCEEXPR`. Dans l’expression restaurée, il représente chaque conversion `varchar` vers `text` par `RELABELTYPE`, puis construit le tableau final avec `ARRAYEXPR`.
+
+Ces deux écritures pourraient être différentes dans d’autres circonstances : il fallait donc **démontrer** leur équivalence pour **cet index précis**, et non décréter que toutes les expressions SQL qui se ressemblent sont interchangeables. Les relevés ont confirmé les trois mêmes constantes et leur ordre, une conversion binaire sans fonction, le même tableau final `text[]`, le même opérateur d’égalité `texteq`, la même collation, les mêmes tests `IS NULL` / `IS NOT NULL`, les mêmes colonnes et propriétés B-tree. Les écarts de `location` correspondent aux positions des éléments dans le texte SQL ; `relabelformat` décrit la présentation explicite ou implicite de la conversion, sans changer ici sa valeur.
+
+**Métaphore de l’index d’un livre :** deux éditions peuvent présenter différemment la liste des rubriques. Avant de les considérer équivalentes, on vérifie qu’elles renvoient exactement aux mêmes sujets. L’apparence seule ne suffit pas.
+
+**C. Comment la preuve a été obtenue, sans affaiblir les contrôles.**
+
+La collecte sur la source a établi que sa définition actuelle concordait avec l’archive approuvée. Elle a aussi relevé les propriétés internes de l’index : types, classes d’opérateurs, collations, prédicat, validité et options. La collecte correspondante sur le PostgreSQL jetable a permis de comparer ces propriétés. Le correctif de `schema-copy.cjs` reconnaît **uniquement** les deux représentations démontrées pour **cette archive et cet index**, après vérification des empreintes attendues, dont celle du relevé technique de la cible. Il adapte la comparaison **en mémoire** ; il ne modifie pas la base principale et ne rend pas le comparateur globalement permissif.
+
+**D. Un premier essai PowerShell s’est arrêté sur un avertissement.**
+
+Une commande de collecte utilisait `PGPASSFILE=/dev/null` : PostgreSQL signalait que `/dev/null` n’était pas un fichier ordinaire. Sous Windows PowerShell, cet avertissement sur la sortie d’erreur de la commande native a été traité comme une erreur bloquante. Une commande de collecte corrigée a ensuite réussi. **Ce premier arrêt ne démontrait aucun défaut de l’index PostgreSQL.**
+
+**E. Une inquiétude portait sur les journaux et le contrôle Git.**
+
+Le script crée notamment `validation-r6422-<id>.log`, `restored-<nonce>.json` et `index-evidence-<nonce>.json`. Nous avons envisagé qu’ils puissent fausser le résultat Git. La vérification a établi que la règle `/schema-artifacts/` de `experiments/pay-isolation/.gitignore` couvre ces sorties : **aucun correctif n’était nécessaire**. La comparaison Git garde la détection des autres fichiers non suivis.
+
+**F. L’avertissement Git concernant `LF` et `CRLF`.**
+
+Un avertissement indiquait que les fins de ligne de `medusa/apps/backend/medusa-config.ts` pourraient être converties lors d’une future opération Git. Le contrôle final a néanmoins confirmé `GIT_ET_SHA256_INCHANGES=True` ; cet avertissement n’a pas empêché la validation et n’a pas conduit à modifier le fichier dans ce chantier.
+
+#### 15.14.4 Ce qui a été réellement validé
+
+Après la correction ciblée, **35 tests techniques ciblés du comparateur et du nettoyage ont réussi**, sans échec ni test ignoré. **Ce ne sont pas les 35 scénarios Playwright du storefront présentés en 16.13 : ce sont deux ensembles de tests différents.**
+
+Le **06/11/2026**, une nouvelle restauration réelle a ensuite été lancée manuellement sur le PC, avec le comparateur corrigé. Le journal a confirmé :
+
+| Contrôle | Résultat observé |
+| --- | --- |
+| Version PostgreSQL de la cible | `150019` (PostgreSQL 15.19) |
+| Tables restaurées et vérifiées | **148** |
+| Objets répertoriés dans le TOC | **882 entrées** |
+| Inventaire global | **156 relations**, **304 types**, **1 extension** ; comparaison conforme |
+| Définitions SQL réexportées | Concordantes après la seule équivalence ciblée et démontrée |
+| Index `IDX_workflow_execution_updated_at_retention_time` | Propriétés comparées et exception spécifique reconnue |
+| Conteneur PostgreSQL jetable | Suppression effectivement vérifiée |
+| État Git et empreintes surveillées | Inchangés |
+
+Messages conclusifs du contrôle local :
+
+```text
+Schema catalogs, 882 TOC objects and SQL definitions match; tables: 148
+Disposable container removal verified.
+SUCCESS: real schema restoration and disposable cleanup completed.
+RESULTAT=RESTAURATION_CONFORME_ET_NETTOYAGE_REUSSI
+GIT_ET_SHA256_INCHANGES=True
+```
+
+Le message intermédiaire `restored index evidence; not equivalence approval` indiquait seulement que le programme **recueillait** les preuves avant sa décision finale. Le résultat final positif a été confirmé par l’exécution réelle.
+
+#### 15.14.5 Ce que cette réussite ne valide pas encore
+
+**R6.4.22 :** le contrôle de restauration du schéma, de comparaison et de nettoyage est réussi dans les conditions locales testées. **La mission R6.4 complète et la mission A2 / PAY-01 / PAY-02 restent à poursuivre et à valider sur leurs propres critères.**
+
+En particulier :
+
+- Aucun **conteneur MedusaJS jetable** n’a été créé lors de R6.4.22 ; les tests n’ont pas utilisé un backend MedusaJS temporaire complet.
+- Aucun **paiement Stripe de bout en bout** n’a été simulé ou validé par cette restauration.
+- Aucun **trigger de capture** ou test métier n’a été installé sur la cible pendant **ce contrôle de restauration R6.4.22** ; le journal le précise explicitement. La capture R6.3 a été testée **ensuite**, lors d’une autre exécution du bac à sable (voir 15.14.6).
+- La vérification du schéma ne prouve pas, à elle seule, le bon traitement d’une Order absente après paiement confirmé, ni d’un remboursement ou d’une compensation en échec.
+- Les métadonnées relevées sur la source correspondent à la collecte effectuée ; l’archive ne peut pas prouver à elle seule l’absence de recréation intermédiaire de l’index à définition identique.
+
+**À l’issue de R6.4.22 :** utiliser ce banc d’essai comme fondation validée, puis déterminer séparément les composants et les validations nécessaires aux scénarios de paiement. La première utilisation expérimentale de ce banc pour la **capture R6.3**, réalisée par la suite, est décrite en 15.14.6. L’éventuel lancement de MedusaJS dans un futur environnement de test reste une étape distincte, à décider et sécuriser ; **il n’a pas été réalisé ici**.
+
+**Références de travail pour retrouver les preuves :** `experiments/pay-isolation/validate-workflow-index.ps1`, `experiments/pay-isolation/schema-copy.cjs`, `experiments/pay-isolation/workflow-index-evidence.sql`, les artefacts de `experiments/pay-isolation/schema-artifacts/412d8ae9-ac22-4bab-a691-7d7cc7d25b48/`. Ces scripts décrivent une procédure contrôlée : **ne pas les exécuter sur la base principale ou hors de leur périmètre d’isolation sans nouvelle validation.**
+
+#### 15.14.6 Capture R6.3 : tracer les modifications dans le bac à sable
+
+**Après avoir validé la reconstruction du schéma avec R6.4.22, nous avons utilisé ce même principe de conteneur PostgreSQL jetable pour tester la capture R6.3 sur les véritables tables de la base utilisée par MedusaJS.** C’est une seconde étape, distincte de la restauration. L’expérience R6.3 est validée **dans le périmètre testé** ; son installation durable dans la base principale n’a pas encore été autorisée.
+
+##### Deux mécanismes à ne surtout pas confondre
+
+| Mécanisme | À quoi sert-il ? | Ce que nous avons fait |
+| --- | --- | --- |
+| **Archive et restauration du schéma — R6.4.22** | Reconstruire la **structure** PostgreSQL dans un conteneur de test : tables, colonnes, contraintes et index. | Restaurer et comparer les 148 tables, puis vérifier le nettoyage. |
+| **Capture transactionnelle — R6.3** | **Tracer des modifications effectuées dans certaines tables** en alimentant un journal, afin de disposer de preuves pour les rapprochements et reprises étudiés dans A2. | Installer temporairement le mécanisme de capture sur sept tables restaurées, effectuer des opérations fictives, puis contrôler les traces et les réactions aux incidents. |
+
+Le mot « capture » ne signifie donc **ni copier MedusaJS, ni recopier le schéma vers le bac à sable, ni enregistrer automatiquement tous les événements Stripe**. Dans cette expérimentation, il s’agit d’un mécanisme PostgreSQL **destiné à accompagner les traitements de MedusaJS**. MedusaJS et PostgreSQL restent deux logiciels séparés, dans leurs conteneurs respectifs ; **aucun conteneur MedusaJS jetable n’a été créé**.
+
+##### Métaphore de l’entrepôt : installer un registre des mouvements
+
+Avec R6.4.22, nous avions reconstruit un **entrepôt d’essai** en suivant les plans de l’entrepôt principal : les mêmes rayonnages, sans les véritables marchandises. Avec R6.3, nous installons **un registre de mouvements** dans cet entrepôt d’essai.
+
+- Une nouvelle marchandise est enregistrée : le registre garde la trace de l’ajout.
+- Une information est modifiée : le registre garde la trace de la modification.
+- Une entrée est supprimée : le registre garde la trace de la suppression, selon les opérations couvertes.
+- Une opération est annulée avant sa validation : les modifications et leurs traces sont annulées ensemble.
+
+Techniquement, des **triggers PostgreSQL** (*déclencheurs*) réagissent aux insertions, mises à jour et suppressions surveillées. Ils alimentent un **journal de modifications** dans la même transaction. Une *transaction* est un ensemble d’opérations que PostgreSQL valide ensemble (*commit*) ou annule ensemble (*rollback*).
+
+```text
+BAC À SABLE : conteneur PostgreSQL JETABLE
+│
+├── Base temporaire : schéma Medusa restauré et vérifié
+│    └── Sept tables surveillées (données FICTIVES)
+│          │
+│          └── INSERT / UPDATE / DELETE
+│                     │
+│                     ▼
+│                Triggers R6.3
+│                     │
+│                     ▼
+│                Journal des modifications
+│
+└── Tests et contrôles, puis suppression vérifiée du conteneur
+
+À DISTINGUER : le conteneur MedusaJS existant et le conteneur
+PostgreSQL principal ne sont pas remplacés ni modifiés par ce test.
+```
+
+**Pourquoi faire échouer l’écriture métier lorsque le journal échoue ?** Si une opération est enregistrée mais que le registre ne parvient pas à la tracer, le suivi devient incomplet. La capture expérimentale préserve l’**atomicité** : l’échec du journal provoque l’annulation de la modification métier appartenant à la même transaction. C’est une garantie de cohérence **locale à PostgreSQL** ; elle ne suffit pas à annuler un paiement déjà confirmé par Stripe, qui est un système extérieur. Ce risque reste à traiter pour PAY-01 / PAY-02.
+
+##### Comment l’expérience a été réalisée et validée
+
+Le premier prototype R6.3 utilisait **sept tables simplifiées**. Pour vérifier son comportement avec les contraintes réelles de Medusa, Astra a adapté ses données de test aux sept tables correspondantes de l’archive restaurée :
+
+- `cart` et `order` : ajout de `currency_code` dans les données fictives ;
+- `payment_collection` : champs `currency_code`, `amount`, `raw_amount` et état initial `not_paid` ;
+- `payment_session` : champs obligatoires renseignés, provider fictif `manual` et vérification du refus d’une valeur `NULL` interdite ;
+- `cart_payment_collection`, `order_cart` et `order_payment_collection` : liens et identifiants conformes aux contraintes réelles, avec suppressions explicites lorsque les cascades ne sont pas prévues.
+
+L’adaptation a utilisé le lanceur `experiments/pay-isolation/capture-real.cjs`, appelé par `schema-copy.cjs` **seulement après** la restauration et la comparaison strictes du schéma. La commande locale utilisée était :
+
+```powershell
+& .\experiments\pay-isolation\validate-workflow-index.ps1 -CaptureR63
+```
+
+L’expérience conservait les protections du bac à sable : réseau `none`, aucun port publié, identité du conteneur vérifiée, stockage temporaire contrôlé, comparaisons des catalogues et des empreintes SHA-256, puis suppression du conteneur vérifiée. Elle utilisait des **données entièrement fictives**, sans paiement ni remboursement Stripe et sans modification de la base PostgreSQL principale.
+
+Les scénarios expérimentaux couvraient notamment **commit/rollback, mises à jour, suppressions logiques ou physiques, cascades prévues par le schéma, concurrence, snapshot, reprise idempotente, erreurs SQL et échec d’écriture du journal**. *Idempotent* signifie qu’une opération rejouée ne doit pas produire un résultat en double.
+
+**Résultats du 06/11/2026 :** Astra a indiqué **39 tests ciblés réussis** lors de la préparation, puis l’exécution réelle sur le PC a retourné :
+
+```text
+CAPTURE_R63_REAL_SCHEMA=SUCCESS
+Disposable container removal verified.
+SUCCESS: real schema restoration and disposable cleanup completed.
+RESULTAT=RESTAURATION_CONFORME_ET_NETTOYAGE_REUSSI
+GIT_ET_SHA256_INCHANGES=True
+```
+
+Le journal affichait aussi, **avant le lancement des scénarios de capture**, un ancien message laissant croire qu’aucun trigger ne serait installé. Astra a expliqué que ce message concernait la phase de restauration et a corrigé ensuite son libellé ; le marqueur `CAPTURE_R63_REAL_SCHEMA=SUCCESS` était émis **après les assertions des scénarios**. Cela évite de confondre la validation historique de R6.4.22, sans capture, et cette seconde validation, **avec capture expérimentale**.
+
+##### Ce que cette validation ne prouve pas encore
+
+Deux limites techniques ont été identifiées : les **identifiants successifs du journal ne garantissent pas l’ordre réel des commits**, et les triggers **par ligne** ne capturent pas la commande SQL `TRUNCATE` (qui vide une table). Ces limites ne doivent pas être masquées par le succès des autres tests.
+
+L’étape suivante de la mission A2 consiste à **préparer l’intégration durable** du journal et des triggers, mais **ils ne sont pas installés dans la base PostgreSQL principale**. Il reste notamment à décider et valider la stratégie de droits : distinguer un rôle propriétaire chargé des migrations d’un rôle applicatif MedusaJS non propriétaire, pour éviter qu’un compte applicatif puisse désactiver la protection des triggers. Le blocage de `TRUNCATE` sur les sept tables est envisagé pour la capture durable, mais **pas encore validé sur la base principale**.
+
+Enfin, cette expérience **ne démontre pas à elle seule PAY-01 ou PAY-02** : il reste à prouver la récupération d’une Order si Stripe confirme un paiement mais qu’une écriture Medusa échoue, ainsi que le traitement d’un remboursement ou d’une compensation en échec. Les simulations locales de ces incidents restent distinctes des essais de capture sur PostgreSQL. **R6.4 et A2 demeurent ouvertes.**
+
+#### 15.14.7 Protéger la capture R6.3 : rôles et droits PostgreSQL
+
+##### Un vocabulaire stable : une fonction, plusieurs composants
+
+**Capture R6.3** est le nom retenu pour l’ensemble du mécanisme de traçabilité étudié dans A2. Son rôle est de conserver la trace de certaines insertions, modifications et suppressions réalisées dans les sept tables PostgreSQL surveillées. Nous ne devons pas confondre cette fonction avec **la restauration du schéma** (R6.4.22), qui sert seulement à reconstruire la structure de la base dans le bac à sable.
+
+La capture R6.3 utilise deux éléments techniques complémentaires :
+
+- Un **trigger PostgreSQL** (*déclencheur*) : une règle exécutée automatiquement lorsque certaines opérations ont lieu sur une table. Il déclenche la capture R6.3 ; ce n’est pas un deuxième système de capture.
+- Un **journal de modifications** : les enregistrements où la capture R6.3 conserve la trace de ces opérations. C’est le résultat enregistré, pas un autre mécanisme indépendant.
+
+**Métaphore de l’entrepôt :** la capture R6.3 est **le dispositif de suivi des mouvements**. Le trigger est le détecteur qui réagit à un mouvement, et le journal est le cahier dans lequel le mouvement est inscrit. Ces mots désignent des parties du même dispositif.
+
+##### Pourquoi deux rôles PostgreSQL ?
+
+Un **rôle PostgreSQL** représente une identité ou un ensemble de permissions à l’intérieur du serveur PostgreSQL. Un rôle autorisé à se connecter peut servir de **compte technique** à une application. Il ne s’agit ni d’un compte client de la boutique ni d’un utilisateur de l’interface Medusa Admin.
+
+L’analyse préparatoire d’Astra a signalé que la configuration actuelle utilise le même utilisateur PostgreSQL pour l’initialisation et la connexion applicative ; **les privilèges effectifs de ce compte n’ont pas encore été vérifiés**. Or, un rôle propriétaire d’une table peut notamment désactiver ses triggers : si MedusaJS se connecte avec des droits trop élevés, la capture R6.3 peut ne pas être suffisamment protégée.
+
+Dans notre métaphore, c’est comme donner à la personne qui range les marchandises **la clé permettant aussi d’éteindre le détecteur de mouvements**. Nous voulons que cette personne puisse travailler sans pouvoir neutraliser le suivi.
+
+| Rôle envisagé | Utilisation | Droits recherchés |
+| --- | --- | --- |
+| **Rôle de migration / administration** | Créer ou faire évoluer les objets PostgreSQL, notamment ceux de la capture R6.3. | Posséder les droits nécessaires aux migrations et à l’entretien contrôlé des triggers. |
+| **Rôle applicatif MedusaJS** | Connexion habituelle du backend MedusaJS au serveur PostgreSQL. | Lire et écrire les données métier autorisées, mais **ne pas être propriétaire** des tables surveillées et ne pas pouvoir désactiver les triggers de la capture R6.3. |
+
+Cette séparation concerne **des permissions PostgreSQL**, pas deux nouveaux conteneurs : le conteneur MedusaJS et le conteneur PostgreSQL principal restent des logiciels séparés, comme expliqué en **15.13**.
+
+##### Deux rôles signifient-ils deux mots de passe ?
+
+**Pas obligatoirement.** Si deux rôles sont utilisés comme comptes capables de se connecter (`LOGIN`), ils doivent avoir **des identifiants distincts et des secrets de connexion distincts**. Le backend MedusaJS utilise alors automatiquement son compte applicatif : l’administrateur de la boutique n’a pas à saisir un second mot de passe dans Medusa Admin.
+
+PostgreSQL permet également qu’un rôle soit seulement propriétaire d’objets, sans connexion directe (`NOLOGIN`). **Un tel rôle ne nécessite pas de mot de passe pour se connecter**, puisqu’il ne peut pas ouvrir lui-même de session. Une autre identité autorisée peut assurer les opérations d’administration selon des droits explicitement définis. Le schéma exact des rôles et de leurs identifiants **reste à concevoir et à tester** ; aucun mot de passe ni nom de compte supplémentaire n’est décidé dans ce document.
+
+Les secrets éventuels devront rester dans la configuration sécurisée des services : **jamais dans Git, les journaux de test ou ce document**. Cette séparation ne change pas les identifiants des clients de la boutique.
+
+##### Où en sommes-nous et que faut-il démontrer ?
+
+**Décision validée :** préparer et tester la séparation des rôles **uniquement dans le conteneur PostgreSQL jetable**. Ce travail n’autorise pas la modification des comptes, des mots de passe, des droits ou des connexions de la base PostgreSQL principale, ni l’application d’une migration durable.
+
+Les essais devront démontrer que les opérations normales des sept tables restent possibles avec le rôle applicatif, que les triggers de la capture R6.3 enregistrent les changements attendus, que le rôle applicatif ne peut pas désactiver ces triggers ni contourner silencieusement le suivi par `TRUNCATE`, et que les éventuelles fonctions privilégiées du journal ne créent pas de nouvelle faille. Le nettoyage du conteneur jetable devra être vérifié.
+
+**État au 06/11/2026 :** l’adaptation expérimentale de la capture R6.3 a réussi sur le schéma PostgreSQL restauré ; les **21 tests unitaires** portant sur les simulations d’incidents Stripe et MedusaJS ont aussi réussi localement (**2 suites sur 2**). En revanche, **la séparation des rôles n’a pas encore été testée ni appliquée**, et ces 21 tests ne prouvent pas la résolution de bout en bout de PAY-01 / PAY-02. **R6.4 et A2 restent ouvertes.**
+
+
+#### 15.14.8 Laboratoire A2 réutilisable : image Linux, campagnes successives et fin du transfert massif Windows
+
+Après la validation du **PostgreSQL jetable**, un nouveau blocage est apparu pour A2 : le lanceur devait encore **repartir du projet côté Windows** et relire / préparer un très grand nombre de fichiers avant chaque essai Medusa. Dans notre cas, cela représentait environ **39 400 fichiers** à relire, préparer puis transférer pour reconstruire l’environnement d’exécution.
+
+Autrement dit, nous avions bien un **atelier d’essai PostgreSQL**, mais pas encore un **atelier complet réutilisable** pour Medusa + PostgreSQL.
+
+##### 15.14.8.1 Le problème concret à résoudre
+
+**Métaphore de l’atelier :** au lieu de garder un établi déjà prêt avec les bons outils, nous revidions un grand carton de pièces Windows à chaque tentative, puis nous reconstruisions l’établi avant même de commencer le vrai test.
+
+Le schéma ci-dessous résume ce problème et la solution retenue.
+
+![Pourquoi une image Linux évite le transfert de milliers de fichiers Windows](./images/architecture/15-14-8-image-linux-reutilisable.png)
+
+À retenir :
+
+- **Avant**, le coût principal venait de la **préparation répétée** de milliers de fichiers côté Windows ;
+- **Maintenant**, ce travail lourd est déplacé **en amont**, dans une **image Linux réutilisable** ;
+- Les campagnes suivantes ne reconstruisent plus cet environnement depuis zéro : elles **redémarrent dessus**.
+
+##### 15.14.8.2 Ce que nous avons vérifié avant de réutiliser l’image
+
+Avant de nous appuyer sur une image Linux existante, nous avons vérifié qu’elle correspondait bien au projet courant.
+
+Les contrôles manuels réalisés sur le PC ont établi les points suivants :
+
+| Contrôle | Résultat |
+| --- | --- |
+| Image locale `ecom-modern-dockerise-medusa:latest` | Présente |
+| Image de base `node:22.23.2-bookworm-slim` | Présente |
+| Système / architecture | `linux / amd64` |
+| Version de Node dans l’image | `22.23.2` |
+| Version de Medusa dans l’image | `2.19.0` |
+| `package-lock.json` du dépôt et de l’image | **SHA-256 identiques** |
+| Module natif SWC | Chargement réussi |
+| Module natif esbuild | Transformation JavaScript réussie |
+
+Ces vérifications ont montré que nous **n’avions pas besoin de relancer un nouveau `npm ci` ni de reparcourir les `node_modules` Windows** pour préparer le laboratoire A2.
+
+##### 15.14.8.3 Ce qui a été construit pour que cela fonctionne
+
+Pour rendre le laboratoire réutilisable, Codex a préparé un nouveau chemin d’exécution dans `experiments/pay-isolation`.
+
+**Fichiers ajoutés :**
+- `dependencies.Dockerfile`
+- `validate-a2-reusable.ps1`
+
+**Fichiers adaptés :**
+- `medusa-isolated.cjs`
+- `medusa-isolated-runtime.cjs`
+- `medusa-isolated-cleanup.cjs`
+- `medusa-isolated.test.cjs`
+- `validate-workflow-index.ps1`
+
+Le principe n’est plus de recopier les dépendances depuis Windows à chaque essai. Le lanceur :
+
+1. vérifie les **empreintes** et l’**identité** des artefacts attendus ;
+2. prépare ou réutilise une **image de dépendances Linux** ;
+3. crée un **PostgreSQL jetable** neuf ;
+4. crée un **runtime Medusa jetable** à partir de cette image ;
+5. exécute la restauration, la migration de capture et les contrôles prévus ;
+6. supprime les conteneurs temporaires et vérifie le nettoyage.
+
+##### 15.14.8.4 Nouveau déroulement d’une campagne A2
+
+Le flux réel devient le suivant :
+
+```text
+PRÉPARATION EN AMONT (une fois, puis réutilisation)
+┌────────────────────────────────────────────────────────────┐
+│ Image Linux réutilisable                                  │
+│ - base Node 22 Linux                                      │
+│ - Medusa 2.19.0                                           │
+│ - dépendances déjà installées                             │
+│ - contrôles d’intégrité / scripts utiles                  │
+└────────────────────────────────────────────────────────────┘
+                         │
+                         │ réutilisée telle quelle
+                         ▼
+CAMPAGNE A2 (à chaque essai)
+┌───────────────────────────────┐      ┌──────────────────────────────┐
+│ PostgreSQL jetable            │      │ Medusa jetable              │
+│ - conteneur neuf              │◄────►│ - runtime créé depuis       │
+│ - base neuve                  │      │   l’image Linux             │
+│ - schéma restauré             │      │ - pas de transfert massif   │
+└───────────────────────────────┘      └──────────────────────────────┘
+                  │                                   │
+                  └──────────────┬────────────────────┘
+                                 ▼
+                    Contrôles de la campagne
+                    - restauration du schéma
+                    - capture-migration + replay
+                    - opérations natives Medusa
+                    - intégrité / isolement / nettoyage
+                                 │
+                                 ▼
+                   Suppression des deux conteneurs
+                   et vérification du nettoyage
+```
+
+Le point important est le suivant : **le conteneur n’est pas l’image**.
+
+- **L’image** est le **modèle prêt à l’emploi**, construit une fois puis réutilisé ;
+- **Le conteneur** est l’**instance temporaire** lancée à partir de ce modèle.
+
+On peut l’imaginer comme un **moule** et l’**objet moulé** : on garde le moule, puis on produit une nouvelle pièce propre à chaque essai.
+
+##### 15.14.8.5 Ce qui a bloqué au premier essai, puis la correction
+
+Le premier lancement du nouveau laboratoire a franchi l’image de dépendances, la restauration du schéma et l’isolement réseau, mais il a échoué pendant `capture-migration`.
+
+La cause identifiée était précise : le lanceur tentait de lire `@medusajs/framework/package.json` via un chemin non exporté par Medusa 2.19.0. L’erreur interne réelle était masquée par une assertion générique.
+
+La correction a consisté à :
+
+- lire les manifestes réellement installés **directement dans l’image** ;
+- vérifier explicitement leur **nom** et leur **version** ;
+- faire remonter plus clairement la **phase** et le **code** d’une éventuelle erreur interne.
+
+Après cette correction, le même lanceur a pu être relancé localement.
+
+##### 15.14.8.6 Validation réelle sur le PC : deux campagnes successives
+
+La commande locale exécutée a été :
+
+```powershell
+& .\experiments\pay-isolation\validate-a2-reusable.ps1
+```
+
+Le résultat final a été :
+
+```text
+A2_CAMPAIGN=1 SUCCESS ELAPSED_SECONDS=12.1286812
+A2_CAMPAIGN=2 SUCCESS ELAPSED_SECONDS=10.5612546
+A2_REUSABLE_LAB=SUCCESS
+```
+
+Les deux campagnes ont réutilisé **la même image de dépendances** :
+
+```text
+DEPENDENCY_IMAGE=sha256:36fe57183ffc713f3f171bdc8d777c9668ee99fd48b795a9b0cf74d27e428cd6
+```
+
+Leurs vérifications communes ont notamment affiché :
+
+```text
+OFFLINE_ARTIFACT_INTEGRITY=SUCCESS
+NETWORK_BARRIER=SUCCESS
+CAPTURE_MIGRATION_AND_REPLAY=SUCCESS
+MEDUSA_ISOLATED=SUCCESS
+NATIVE_MODULE_OPERATIONS=SUCCESS
+GIT_ET_SHA256_INCHANGES=True
+```
+
+Autrement dit, **le laboratoire A2 réutilisable a bien fonctionné deux fois de suite** sur deux environnements jetables distincts, tout en conservant la même base d’image Linux.
+
+#### 15.14.9 Ce que le laboratoire A2 valide désormais, et ce qu’il ne valide pas encore
+
+##### Ce que nous pouvons considérer comme validé
+
+À ce stade, les éléments suivants sont validés localement :
+
+| Élément | Statut |
+| --- | --- |
+| Réutilisation d’une image Linux locale pour A2 | Validée |
+| Fin du transfert massif des dépendances Windows à chaque essai | Validée |
+| Création d’un PostgreSQL jetable neuf pour chaque campagne | Validée |
+| Création d’un runtime Medusa jetable depuis l’image | Validée |
+| Restauration du schéma PostgreSQL réel (148 tables) | Validée |
+| `capture-migration` et sa réexécution (`replay`) | Validées |
+| Chargement des modules natifs Linux utiles (SWC, esbuild) | Validé |
+| Vérification du nettoyage des conteneurs | Validée |
+| Contrôle Git / SHA-256 inchangés après exécution | Validé |
+| Laboratoire A2 réutilisable (`A2_REUSABLE_LAB=SUCCESS`) | Validé |
+
+##### Ce que cela ne valide pas encore
+
+Cette réussite **ne signifie pas** que toute la mission A2 est terminée.
+
+Le journal montre encore :
+
+```text
+PAY_NATIVE_WORKFLOW=NOT_VALIDATED
+```
+
+Il reste donc à démontrer, dans ce laboratoire désormais opérationnel, les scénarios métier liés à **PAY-01 / PAY-02**, par exemple :
+
+- la récupération correcte si Stripe confirme un paiement mais qu’une écriture Medusa échoue ;
+- l’unicité de création d’Order en cas de reprise ou de répétition ;
+- la prévention du double remboursement ou des compensations incohérentes ;
+- les règles métier finales de reprise après interruption.
+
+De la même façon, la **séparation durable des rôles PostgreSQL** évoquée en **15.14.7** reste un sujet distinct : le laboratoire permet maintenant de la tester proprement, mais sa validation n’est pas implicite.
+
+##### Résumé pédagogique
+
+On peut résumer l’avancée ainsi :
+
+- **Avant**, nous avions un laboratoire PostgreSQL jetable, mais le lancement Medusa restait freiné par la relecture et le transfert de milliers de fichiers Windows ;
+- **Maintenant**, nous avons un laboratoire A2 **réutilisable**, qui s’appuie sur une **image Linux locale déjà préparée** ;
+- **Conséquence pratique** : nous pouvons relancer des campagnes jetables rapidement, proprement et de manière beaucoup plus fiable ;
+- **Mais** il reste encore à utiliser ce laboratoire pour prouver les comportements métier attendus de PAY-01 / PAY-02.
+
+
+### 15.14.10 État A2 du 15/11/2026 : validation et activation locale
+
+Les paragraphes 15.14.6 à 15.14.9 relatent les étapes et limites **aux dates des expériences** (6–7 novembre). Le présent état est plus récent et ne doit pas être confondu avec ces bilans historiques.
+
+**Progrès constatés et validés :**
+
+- Le laboratoire A2 utilisant PostgreSQL et Medusa **jetables** a validé le scénario de compensation suivie d'un nouvel achat sur le **même Cart**, avec une **Payment Collection distincte** : `PAY_COLLECTION_COMPENSATED_FIXTURE=SUCCESS` et `PAY_COLLECTION_RETRY_ISOLATION=SUCCESS`. La nouvelle commande test du laboratoire a obtenu le statut natif `captured` ; la suppression des deux conteneurs temporaires a été vérifiée.
+- L'installation locale contrôlée des protections A2 (rôles PostgreSQL séparés, migration et capture R6.3) a été réalisée au cours des travaux postérieurs aux expériences du 6 novembre. L'activation de la correction dans le backend local a ensuite réussi avec `activate-a2-local.ps1` : `A2_LOCAL_RESTRICTED_RUNTIME=SUCCESS`, `A2_LOCAL_RESTART=SUCCESS` et `A2_LOCAL_ACTIVATION=SUCCESS`. **Cette activation n'a pas relancé de migration.**
+- Le problème de secret de signature du relais Stripe CLI a été résolu localement par synchronisation vérifiée : `A2_SIGNING_SECRET_SYNC=SUCCESS`, `ACCOUNT_MATCH=True`, `BACKEND_HEALTH=SUCCESS`, puis `A2_CHECKOUT_LISTENER=READY`, `SIGNATURE_CONFIG_MATCH=True`. Aucun secret n'est reproduit ici.
+
+**Limites :** ces validations ne prouvent pas la clôture de tous les scénarios PAY-01/PAY-02 ni d'A2. La commande nº 40 (ancien paiement compensé et nouveau paiement associés à une collection historique commune) conserve son affichage `Refunded` incorrect ; par décision utilisateur, **aucune réparation de ses données n'a été réalisée**. Le correctif de séparation est prospectif : il protège les prochains achats, sans réécrire l'historique financier.
+
 ---
 
 ## 16. Paiement Stripe, webhook et création d’Order Medusa
@@ -1196,27 +1766,32 @@ Cette valeur ne doit jamais être committée ou copiée dans la documentation.
 
 ### 16.7 Développement local avec Stripe CLI
 
-Stripe ne peut pas appeler directement `127.0.0.1` depuis Internet.
+Stripe ne peut pas appeler directement un service `localhost` depuis Internet. **Stripe CLI est un relais de développement**, pas un composant permanent de la boutique.
 
-Stripe CLI sert de relais :
+Pour les achats habituels **Stripe Checkout A2**, un seul écouteur actif transmet les événements signés vers le backend Medusa :
 
 ```text
-Stripe
+Stripe (mode test)
   │
   ▼
-Stripe CLI
+Stripe CLI — un seul écouteur actif
   │
   ▼
-http://127.0.0.1:5000/stripe-checkout/webhook
+http://localhost:9000/hooks/stripe-checkout
+  │
+  ▼
+Traitement protégé A2 dans Medusa
 ```
 
-Commande :
+Depuis la racine du dépôt, dans un terminal PowerShell distinct à conserver ouvert pendant le test :
 
 ```powershell
-stripe listen --forward-to http://127.0.0.1:5000/stripe-checkout/webhook
+& .\experiments\pay-isolation\listen-a2-checkout.ps1
 ```
 
-La fenêtre Stripe CLI doit rester ouverte pendant les paiements réels en mode test.
+Le lanceur refuse un secret de signature discordant et la présence d'un autre écouteur Stripe actif. En cas de désynchronisation *constatée*, ses modes `-DiagnoseOnly` (lecture de correspondances, sans révéler les secrets) et `-SynchronizeSecret` (synchronisation locale contrôlée) sont disponibles. Leur réussite a été constatée le 15/11/2026 ; ne pas les rejouer à titre préventif.
+
+La route native `/hooks/payment/stripe` demeure distincte pour les tests spécifiques **PaymentIntent** : arrêter l'écouteur A2 avant de l'utiliser. **Les deux écouteurs ne sont pas nécessaires en parallèle pour un achat Checkout A2.** La présence d'une route native ne démontre pas à elle seule que tous ses cas de vérification de signature sont validés ; le provider PaymentIntent ne recevait pas l'option `webhookSecret` au diagnostic du 15/11/2026.
 
 ### 16.8 Production
 
@@ -1226,7 +1801,7 @@ Stripe doit appeler directement une URL HTTPS publique du webhook. Le secret de 
 
 ### 16.9 Retour navigateur et polling
 
-`/stripe-checkout/return` attend l’Order finalisée côté serveur.
+`/stripe-checkout/return` attend l’Order finalisée côté serveur. En développement local, les URL Stripe de retour et d’annulation conservent désormais le nom d’hôte utilisé au départ de l’achat (`localhost` ou `127.0.0.1`). Le basculement de `localhost` vers `127.0.0.1` avait rendu le cookie d’authentification indisponible et provoqué un HTTP `401` puis une redirection vers Login lors de la commande nº 41 ; la construction de ces URL a été corrigée et le storefront Express redémarré.
 
 Le polling existe pour tolérer un vrai délai réseau ou serveur ; il ne constitue pas une seconde voie de finalisation du paiement.
 
@@ -1325,6 +1900,20 @@ Le module et le médiateur sont **strictement internes**. Aucun échange HTTP pu
 Pour le parcours public futur, les choix de conception validés sont : lien comportant l'identifiant d'Order dans son chemin et le jeton dans le **fragment `#`** (non transmis dans la requête HTTP initiale), suppression rapide du fragment dans l'historique navigateur, session transportée par un cookie `HttpOnly`, renouvellement de lien par e-mail avec réponse non révélatrice, révocation des sessions précédentes et limitations anti-abus persistées dans PostgreSQL. **Ces mécanismes de transport et d'envoi ne sont pas encore implémentés.**
 
 Un cookie `HttpOnly` peut être comparé à une **enveloppe que le navigateur remet au serveur automatiquement** : le JavaScript de la page ne peut pas lire directement son contenu. Cette enveloppe n'est toutefois pas, à elle seule, une preuve suffisante : le serveur doit toujours vérifier la session et sa chaîne d'autorisation.
+
+### 16.16 État du parcours Stripe Checkout A2 au 15/11/2026
+
+**Validation du parcours client connecté :**
+
+| Commande test | Constat | État retenu |
+| --- | --- | --- |
+| nº 40 — 99 € | Commande créée, mais statut `Refunded` erroné après réutilisation d'une ancienne collection ayant porté un paiement de 188 € compensé. | Historique conservé en l'état par décision utilisateur ; ne pas déplacer un paiement sans traiter ses reçus et références Stripe. |
+| nº 41 — 119 € | Un paiement de 119 € capturé, total dû à 0 €, statut natif `Captured`. Le navigateur est revenu sur Login à cause de l'alternance `localhost` / `127.0.0.1`. | Paiement et Order acquis ; défaut de retour diagnostiqué puis correction ciblée appliquée. |
+| nº 42 — 99 € | Un nouvel achat test a abouti : retour correct sur le storefront, commande présente dans Medusa Admin avec statut `Captured`. | **Parcours client connecté validé en conditions locales pour ce scénario.** |
+
+La correction préventive de la réutilisation des collections a été validée dans le laboratoire jetable, puis activée sur Medusa local ; ces succès ne sont pas une preuve que tous les cas de reprise, de compensation et d'idempotence sont clôturés. **PAY-01, PAY-02 et A2 restent ouverts.** Le paiement invité reste bloqué, conformément au § 16.14.
+
+**Authentification historique à traiter séparément :** le cookie `medusa_customer_token` et le cookie de preuve du panier invité remplissent encore des fonctions nécessaires. Les pages legacy consultent toujours `sessionStorage.user` et un ancien `authToken` produit côté navigateur à partir de l'e-mail ; ce dernier ne constitue pas une preuve d'authentification côté serveur. La passerelle Firestore → Medusa reste utilisée pour migrer des comptes lors de leur connexion. Le diagnostic n'a supprimé aucun de ces mécanismes ; leur éventuel remplacement exige une conception et une validation distinctes, notamment pour les autorisations des pages `seller` et l'accès des comptes non encore migrés.
 
 ---
 

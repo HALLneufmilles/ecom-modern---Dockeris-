@@ -1,7 +1,7 @@
 # AGENTS.md
 
-**Version : v3**
-**Date de publication : 14/10/2026**
+**Version : v5**
+**Date de publication : 15/11/2026**
 
 ## Table des matières
 
@@ -39,6 +39,8 @@
 
 | Version | Date de publication | Modification                                                                                                                                                                                                                                                         | Chapitre / paragraphe concerné                                                 |
 | ------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| v5      | 15/11/2026          | Précision sur la cohérence du nom d’hôte au retour Stripe Checkout pour préserver l’accès au cookie d’authentification ; aucune suppression des protections ni des règles existantes. | `Méthode de modification` — `Rechargement des services` |
+| v4      | 07/11/2026          | Références documentaires actives rendues indépendantes des numéros de version : consulter la dernière version des documents Infrastructure Medusa Storefront, Socle e-commerce MVDW et Codex Project Bootstrap. Version v4 créée à la demande explicite de l’utilisateur, sans commit immédiat. | `Sources de vérité et relecture des documents` |
 | v3      | 14/10/2026          | Mise à jour de la source de vérité du socle : `docs/SOCLE_ECOMMERCE_MVDW_v3.md` remplace la référence à la v2 avant le commit majeur.                                                                                                                                | `Sources de vérité et relecture des documents`                                 |
 | v3      | 13/10/2026          | Épuration de `AGENTS.md` : suppression des répétitions, regroupement des règles Git, tests, sandbox et rapports finaux, sans modification des décisions de fond.                                                                                                     | Ensemble du document                                                           |
 | v3      | 13/10/2026          | Consolidation des règles de non-régression : toute nouvelle fonctionnalité, modification métier ou correction de bug doit faire l'objet d'une évaluation explicite de sa couverture.                                                                                 | `Tests et non-régression`                                                      |
@@ -85,8 +87,8 @@ Sources principales :
 1. `AGENTS.md` pour les règles de travail ;
 2. `docs/CARTOGRAPHIE_FONCTIONNELLE.md` pour l'état fonctionnel initial ;
 3. `README.md` pour les commandes et le fonctionnement courant ;
-4. `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v8.md` pour l'infrastructure et les décisions associées ;
-5. `docs/SOCLE_ECOMMERCE_MVDW_v3.md` pour l'architecture cible et les décisions du socle ;
+4. La **dernière version** du document `INFRASTRUCTURE_MEDUSA_STOREFRONT` dans `docs/`, pour l'infrastructure et les décisions associées ;
+5. La **dernière version** du document `SOCLE_ECOMMERCE_MVDW` dans `docs/`, pour l'architecture cible et les décisions du socle ;
 6. le code et la configuration réellement présents dans la branche de travail.
 
 `docs/CARTOGRAPHIE_FONCTIONNELLE.md` est figé pendant F-01 à F-19. Ne pas le modifier pour documenter l'état courant ; une nouvelle cartographie finale sera créée à la fin du projet.
@@ -105,7 +107,7 @@ La règle est simple :
 
 L'objectif est de limiter les relectures, le contexte inutile et la consommation de quota.
 
-`docs/CODEX_PROJECT_BOOTSTRAP_v1.1.md` est une référence méthodologique générique, non une instruction à exécuter automatiquement. `AGENTS.md` reste la référence opérationnelle.
+La **dernière version** du document `CODEX_PROJECT_BOOTSTRAP` dans `docs/` est une référence méthodologique générique, non une instruction à exécuter automatiquement. `AGENTS.md` reste la référence opérationnelle.
 
 Si code, documentation et instructions se contredisent, signaler le conflit au lieu de choisir silencieusement.
 
@@ -213,6 +215,8 @@ Après modification du backend Medusa qui doit être chargé dans l'image du ser
 - vérifier `/health` avant validation fonctionnelle.
 
 Ne jamais conclure qu'une correction serveur est inefficace tant que le service concerné n'a pas été explicitement rechargé.
+
+Pour les achats Stripe Checkout en local, le retour navigateur doit conserver le nom d’hôte utilisé au départ (`localhost` ou `127.0.0.1`) : ces deux hôtes ne partagent pas automatiquement leurs cookies d’authentification. Ne pas contourner une réponse `401` en supprimant le contrôle de session.
 
 ### Frontière fonctionnelle
 

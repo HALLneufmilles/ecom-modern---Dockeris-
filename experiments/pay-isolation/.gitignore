@@ -1,0 +1,2 @@
+# Local schema metadata may contain sensitive defaults/comments. Never commit it.
+/schema-artifacts/

@@ -1755,8 +1755,19 @@ const findCustomerOrderByCart = async (token, cartId) => {
   return data.orders?.find((order) => order.cart?.id === cartId) || null;
 };
 
-const stripeCheckoutUrl = (pathname) => {
-  const storefrontUrl = process.env.STOREFRONT_URL || "http://127.0.0.1:5000";
+const stripeCheckoutUrl = (pathname, req) => {
+  const storefrontUrl = new URL(process.env.STOREFRONT_URL || "http://127.0.0.1:5000");
+  // Local cookies belong to the browser's host. Preserve localhost versus
+  // 127.0.0.1 without trusting arbitrary Host or forwarded headers as redirects.
+  if (process.env.NODE_ENV !== "production" && req &&
+      ["localhost", "127.0.0.1"].includes(storefrontUrl.hostname)) {
+    const host = req.get("host") || "";
+    if (/^(localhost|127\.0\.0\.1)(:\d{1,5})?$/i.test(host) &&
+        `${req.protocol}:` === storefrontUrl.protocol) {
+      const requestUrl = new URL(`${req.protocol}://${host}`);
+      if (requestUrl.port === storefrontUrl.port) storefrontUrl.hostname = requestUrl.hostname;
+    }
+  }
   return new URL(pathname, storefrontUrl).toString();
 };
 
@@ -1912,9 +1923,9 @@ app.post("/medusa-checkout/:cartId/stripe-checkout", async (req, res) => {
             payment_collection_id: paymentCollection.id,
             customer_email: email,
             success_url: stripeCheckoutUrl(
-              `/stripe-checkout/return?session_id={CHECKOUT_SESSION_ID}&cart_id=${encodeURIComponent(updatedCart.id)}`
+              `/stripe-checkout/return?session_id={CHECKOUT_SESSION_ID}&cart_id=${encodeURIComponent(updatedCart.id)}`, req
             ),
-            cancel_url: stripeCheckoutUrl("/checkout?payment_cancelled=true"),
+            cancel_url: stripeCheckoutUrl("/checkout?payment_cancelled=true", req),
           },
         },
         token,
@@ -1942,13 +1953,31 @@ app.get("/stripe-checkout/status", async (req, res) => {
     return res.status(400).json({ error: "invalid_checkout_return" });
   }
 
+  let authStage = "cookie_read";
+  let tokenPresent = false;
+  const traceUnauthorized = (reason) => {
+    console.warn("A2_CHECKOUT_RETURN_AUTH=" + JSON.stringify({
+      status: 401,
+      stage: authStage,
+      reason,
+      token_present: tokenPresent,
+      host: ["localhost", "127.0.0.1"].includes(req.hostname) ? req.hostname : "other",
+    }));
+  };
   try {
     const token = getMedusaCustomerToken(req);
-    if (!token) return res.status(401).json({ error: "authentication_required" });
+    tokenPresent = Boolean(token);
+    if (!token) {
+      traceUnauthorized("cookie_unavailable");
+      return res.status(401).json({ error: "authentication_required" });
+    }
+    authStage = "order_lookup";
     const order = await findCustomerOrderByCart(token, cartId);
     if (order) {
+      authStage = "customer_lookup";
       const customer = await retrieveMedusaCustomer(token);
       if (customer.metadata?.active_cart_id === cartId) {
+        authStage = "customer_update";
         await updateMedusaCustomer(token, {
           metadata: { ...customer.metadata, active_cart_id: null },
         });
@@ -1956,9 +1985,11 @@ app.get("/stripe-checkout/status", async (req, res) => {
       return res.json({ status: "complete", order });
     }
 
+    authStage = "cart_access";
     const { cart } = await requireCheckoutContext(req, res, cartId);
     return res.json({ status: "pending", cart });
   } catch (error) {
+    if (error.status === 401) traceUnauthorized("medusa_unauthorized");
     console.error("Stripe Checkout return status failed:", error.message);
     return sendCheckoutError(res, error, "checkout_status_unavailable");
   }

@@ -44,6 +44,12 @@ module.exports = defineConfig({
       resolve: "./src/modules/guest-order-access",
     },
     {
+      resolve: "./src/modules/payment-tracking",
+    },
+    {
+      resolve: "./src/modules/stripe-reconciliation",
+    },
+    {
       resolve: "@medusajs/medusa/file",
       options: {
         providers: [
@@ -83,6 +89,7 @@ module.exports = defineConfig({
             options: {
               apiKey: process.env.STRIPE_API_KEY,
               webhookSecret: process.env.STRIPE_WEBHOOK_SECRET,
+              environment: process.env.STRIPE_CHECKOUT_ENVIRONMENT,
             },
           },
         ],

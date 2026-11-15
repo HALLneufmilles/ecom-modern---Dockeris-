@@ -94,6 +94,18 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     const stripe = new Stripe(apiKey)
     const event = stripe.webhooks.constructEvent(req.rawBody, signature, webhookSecret)
 
+    if (process.env.MVDW_PAY_PROTECTION_ENABLED === "true") {
+      if (process.env.STRIPE_CHECKOUT_ENVIRONMENT !== "test" || !/^(sk|rk)_test_/.test(apiKey)) {
+        throw new Error("Protected Checkout requires Stripe test configuration")
+      }
+      const { processCheckoutEvent } = require("../../../modules/stripe-reconciliation/protected-checkout") as typeof import("../../../modules/stripe-reconciliation/protected-checkout")
+      await processCheckoutEvent(req.scope, stripe, event, mapStripeBillingAddress, {
+        data: event, rawData: req.rawBody, headers: req.headers,
+      })
+      res.sendStatus(200)
+      return
+    }
+
     if (SUCCESSFUL_CHECKOUT_EVENTS.has(event.type)) {
       const session = event.data.object as Stripe.Checkout.Session
       if (checkoutSessionIsPaid(session)) {

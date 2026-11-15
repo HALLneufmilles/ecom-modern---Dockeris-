@@ -1,0 +1,9 @@
+# Use with compose.yaml and the protected A2 env file via the activation launcher.
+services:
+  medusa:
+    image: mvdw-a2-medusa:local
+    environment:
+      DATABASE_URL: ${A2_DATABASE_URL:?Protected A2 credentials are required}
+      MVDW_PAY_PROTECTION_ENABLED: "true"
+      STRIPE_CHECKOUT_ENVIRONMENT: "test"
+      STRIPE_WEBHOOK_SECRET: ${A2_STRIPE_WEBHOOK_SECRET:-${STRIPE_WEBHOOK_SECRET:-}}
