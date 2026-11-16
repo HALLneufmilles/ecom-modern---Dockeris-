@@ -120,6 +120,7 @@ app.post("/stripe-checkout/webhook", express.raw({ type: "application/json" }), 
 });
 
 app.use(express.json());
+app.use("/guest-orders", require("./guest-order-prepared.cjs").createConfiguredGuestOrderRouter());
 
 //routes
 //home route

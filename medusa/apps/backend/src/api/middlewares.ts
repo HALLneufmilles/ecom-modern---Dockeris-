@@ -112,6 +112,11 @@ export const trackAdminImageUploads = (
 export default defineMiddlewares({
   routes: [
     {
+      matcher: "/internal/guest/*",
+      methods: ["POST"],
+      bodyParser: { preserveRawBody: true, sizeLimit: "16kb" },
+    },
+    {
       matcher: "/store/carts/*",
       middlewares: [protectStoreCartPath],
     },

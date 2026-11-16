@@ -78,8 +78,7 @@ export async function processCheckoutSession(container: any, stripe: Stripe, ses
           `SELECT s.id FROM payment_session s JOIN cart_payment_collection cp ON cp.payment_collection_id=s.payment_collection_id
            JOIN payment_collection pc ON pc.id=s.payment_collection_id JOIN cart c ON c.id=cp.cart_id
            WHERE s.id=? AND cp.cart_id=? AND s.provider_id='pp_stripe-checkout_stripe-checkout'
-           AND s.deleted_at IS NULL AND cp.deleted_at IS NULL AND pc.deleted_at IS NULL AND c.deleted_at IS NULL
-           AND c.customer_id IS NOT NULL`,
+           AND s.deleted_at IS NULL AND cp.deleted_at IS NULL AND pc.deleted_at IS NULL AND c.deleted_at IS NULL`,
           [proof.paymentSessionId,proof.cartId]
         )).rows
         if (associations.length !== 1) throw Object.assign(Error("Active payment association missing"), { code: "CHECKOUT_ASSOCIATION_UNCERTAIN" })

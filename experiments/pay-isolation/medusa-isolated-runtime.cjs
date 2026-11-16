@@ -106,7 +106,7 @@ async function main() {
         await require('./pay-collection.cjs').verifyCollection(c,pg,process.argv[2].slice('workflow-collection-'.length));return;
       }
       if (process.argv[2].startsWith('workflow-operational-')) {
-        await require('./pay01-operational.cjs').verifyOperationalCheckout(c,pg,process.argv[2].slice('workflow-operational-'.length),input.compensationDiagnostic===true);
+        await require('./pay01-operational.cjs').verifyOperationalCheckout(c,pg,process.argv[2].slice('workflow-operational-'.length),input.compensationDiagnostic===true,input.guest===true,input.guestAccess===true,input.guestView===true,input.guestStock===true,input.guestExchange===true,input.pepper);
         return;
       }
       await require('./pay01-workflow.cjs').verifyCompletion(c,pg,process.argv[2].slice(9));

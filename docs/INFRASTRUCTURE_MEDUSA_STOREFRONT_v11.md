@@ -1,4 +1,4 @@
-# INFRASTRUCTURE MEDUSA + STOREFRONT — v10
+# INFRASTRUCTURE MEDUSA + STOREFRONT — v11
 
 ## Table des matières
 
@@ -39,10 +39,12 @@
     - [15.14.8 Laboratoire A2 réutilisable : image Linux, campagnes successives et fin du transfert massif Windows](#15148-laboratoire-a2-réutilisable--image-linux-campagnes-successives-et-fin-du-transfert-massif-windows)
     - [15.14.9 Ce que le laboratoire A2 valide désormais, et ce qu’il ne valide pas encore](#15149-ce-que-le-laboratoire-a2-valide-désormais-et-ce-quil-ne-valide-pas-encore)
     - [15.14.10 État A2 du 15/11/2026 : validation et activation locale](#151410-état-a2-du-15112026--validation-et-activation-locale)
+    - [15.14.11 État A2 du 16/11/2026 : intégration invitée préparée et validations ciblées](#151411-état-a2-du-16112026--intégration-invitée-préparée-et-validations-ciblées)
 16. [Paiement Stripe, webhook et création d’Order Medusa](#16-paiement-stripe-webhook-et-création-dorder-medusa)
     - [16.14 Statut du paiement invité dans la phase A](#1614-statut-du-paiement-invité-dans-la-phase-a)
     - [16.15 Accès aux Orders invitées : jetons et sessions internes](#1615-accès-aux-orders-invitées--jetons-et-sessions-internes)
     - [16.16 État du parcours Stripe Checkout A2 au 15/11/2026](#1616-état-du-parcours-stripe-checkout-a2-au-15112026)
+    - [16.17 Préparation du paiement invité au 16/11/2026 : raccordements, sécurité et limites](#1617-préparation-du-paiement-invité-au-16112026--raccordements-sécurité-et-limites)
 17. [Sources techniques principales](#17-sources-techniques-principales)
 
 ---
@@ -51,6 +53,7 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v11 | 16/11/2026 | Regroupement des modifications en attente depuis v10 : précisions du 15/11 sur les limites anti-abus de l’échange invité (seuils, compteurs PostgreSQL, IP partagées, proxys de confiance et information à prévoir pour commerçants et visiteurs). Ajout du bilan A2-OPERATIONNEL-01 : préparation inactive des raccordements Express–Medusa et du parcours Stripe invité, 32 tests techniques et 24 tests PostgreSQL jetables réussis, limites et autorisations nécessaires avant activation locale. Actualisation des formulations historiques qui ne décrivent plus l’état courant ; aucune ouverture des achats invités. | `15.14.11 État A2 du 16/11/2026` ; `16.14 Paiement invité` ; `16.15 Accès aux Orders invitées` ; `16.17 Préparation du paiement invité` ; table des matières |
 | v10 | 15/11/2026 | Actualisation de l’état A2 : séparation des Payment Collections validée sur ressources jetables puis activée localement, rôle PostgreSQL restreint, synchronisation de signature Stripe CLI, commandes tests nº 40–42 et retour navigateur corrigé. PAY-01, PAY-02 et A2 restent ouverts. | `15.14.10 État A2 du 15/11/2026` ; `16.7 Développement local` ; `16.9 Retour navigateur` ; `16.16 État du parcours Checkout A2` ; table des matières |
 | v10 | 15/11/2026 | 07/11/2026 — Ajout du fonctionnement du laboratoire A2 réutilisable : fin du transfert massif des dépendances Windows, réutilisation d’une image Linux locale, déroulement des deux campagnes successives, résultats validés sur le PC et limites restantes. Ajout du schéma explicatif correspondant. | `15.14.8 Laboratoire A2 réutilisable`, `15.14.9 Ce que le laboratoire A2 valide désormais`, table des matières ; image `./images/architecture/15-14-8-image-linux-reutilisable.png` |
 | v10 | 15/11/2026 | 06/11/2026 — Clarification du vocabulaire « capture R6.3 » et de ses composants techniques ; explication pédagogique des rôles PostgreSQL, des comptes et mots de passe, des risques liés à la propriété des tables et de la séparation autorisée uniquement en bac à sable. | `15.14.7 Rôles et droits PostgreSQL` ; table des matières |
@@ -64,7 +67,7 @@
 > Document technique de référence pour l’infrastructure e-commerce basée sur Medusa et son storefront.
 > Le `README.md` principal reste centré sur l’utilisation quotidienne, le démarrage, l’arrêt, le développement, les tests et la maintenance courante.
 >
-> **Version documentaire : v10 — mise à jour du 15/11/2026.**
+> **Version documentaire : v11 — publication du 16/11/2026.**
 > **Dernière mise à jour des tarifs et choix de stockage médias : septembre 2026.**
 > Les tarifs externes doivent être revérifiés avant tout devis client.
 >
@@ -1704,6 +1707,35 @@ Les paragraphes 15.14.6 à 15.14.9 relatent les étapes et limites **aux dates d
 
 **Limites :** ces validations ne prouvent pas la clôture de tous les scénarios PAY-01/PAY-02 ni d'A2. La commande nº 40 (ancien paiement compensé et nouveau paiement associés à une collection historique commune) conserve son affichage `Refunded` incorrect ; par décision utilisateur, **aucune réparation de ses données n'a été réalisée**. Le correctif de séparation est prospectif : il protège les prochains achats, sans réécrire l'historique financier.
 
+### 15.14.11 État A2 du 16/11/2026 : intégration invitée préparée et validations ciblées
+
+Ce bilan complète, **sans remplacer**, celui du 15/11/2026 au § 15.14.10. Les **étapes 1 à 4 de `A2-OPERATIONNEL-01` sont achevées dans leur périmètre approuvé** : code préparé et validations ciblées obtenues, mais **aucune activation opérationnelle du paiement invité**, même en local.
+
+**Ce qui a été livré :**
+
+- Raccordement du premier accès à un stockage **PostgreSQL transactionnel**, avec verrous, vérification de la preuve financière et de la correspondance panier–session Stripe–commande, contrôle de l’historique d’accès et reprise après interruption sans révocation involontaire.
+- Préparation des adaptateurs HTTP **Express ↔ Medusa** : requêtes internes signées, vérification des octets du corps, protection contre le rejeu et limitations persistantes ; les routes refusent l’accès si la configuration requise manque.
+- Préparation du **Stripe Checkout invité**, du retour navigateur et de la consultation limitée de commande. L’endpoint actif conserve le refus des paiements invités ; le contrôleur navigateur prévu n’est pas chargé par une page.
+- Conservation des règles déjà décidées : **90 jours** pour l’accès principal, **24 heures** pour la session, protection des accès Customer et de la commande nº 40. Aucun secret opérationnel n’a été configuré.
+
+**Validations reçues le 16/11/2026 :**
+
+| Vérification | Résultat et portée |
+| --- | --- |
+| Nouveaux tests techniques et contrôles de syntaxe | **32 tests distincts réussis**, aucun échec signalé. Les scénarios HTTP utilisent des serveurs éphémères réels, mais simulent les services métier. |
+| Première remise invitée sur PostgreSQL jetable | **24 tests réussis sur 24**, une suite sur une. Transactions, concurrence, reprise, vérifications financières et refus des accès invalides validés dans ce laboratoire. |
+| Portée des tests PostgreSQL | Tables financières minimales de test, **pas** l’application Medusa complète ni sa base principale. |
+
+**Ce qui reste expressément non validé :** le parcours **Stripe invité de bout en bout sur le véritable site local**, le fonctionnement des services principaux après rechargement et la configuration opérationnelle des nouveaux composants. Le succès des tests isolés ne constitue pas leur mise en service.
+
+**Étapes suivantes, soumises à des accords distincts :**
+
+1. **Étape 5 — mise en service locale contrôlée :** examiner puis autoriser les objets et droits PostgreSQL à ajouter sur la base principale, la configuration des secrets distincts, le rechargement des services et les conditions réelles d’un accès strictement local.
+2. **Étape 6 — validation du parcours local :** autoriser séparément un achat invité Stripe en **mode test**, vérifier la finalisation côté serveur puis l’accès limité à la commande. Cet essai créerait des données persistantes de test.
+3. **Ouverture publique :** décision ultérieure, distincte de l’essai local ; PAY-03 / Resend, les exigences restantes de sécurité et les informations destinées aux visiteurs ne sont pas considérés comme réalisés.
+
+Les mécanismes et limites techniques sont détaillés au **§ 16.17**. Les scénarios financiers globaux **PAY-01 / PAY-02** et la mission A2 complète ne sont pas déclarés clôturés par ces seules validations.
+
 ---
 
 ## 16. Paiement Stripe, webhook et création d’Order Medusa
@@ -1880,7 +1912,7 @@ Le parcours Customer existant continue d'utiliser Stripe Checkout hébergé. **L
 
 La preuve HMAC d'un panier invité fonctionne comme un **ticket de consigne signé** : elle est vérifiée côté serveur pour les opérations autorisées. Un `cartId` seul ou la saisie de l'e-mail d'un Customer existant ne permettent pas de s'approprier un panier Customer. L'arrivée d'un Customer authentifié ne fusionne pas silencieusement les deux paniers.
 
-Avant d'autoriser le paiement invité, il reste notamment à sécuriser les cas **PAY-01 / PAY-02** (paiement confirmé chez Stripe mais Order absente, puis éventuelle compensation/remboursement défaillante), à vérifier les contrôles de stock déjà introduits dans le parcours invité complet et à assurer la livraison d'une confirmation transactionnelle. Le retour du navigateur depuis Stripe n'est **jamais** une preuve suffisante pour créer une Order : seul le traitement serveur du résultat confirmé fait foi.
+Avant d'autoriser le paiement invité, il reste notamment à **achever la validation globale** des cas **PAY-01 / PAY-02** (paiement confirmé chez Stripe mais Order absente, puis éventuelle compensation/remboursement défaillante), à vérifier les contrôles de stock dans le parcours invité opérationnel et à assurer la confirmation transactionnelle prévue. Les validations isolées obtenues le 16/11/2026 sont décrites au § 16.17, **sans autoriser d’achat invité**. Le retour du navigateur depuis Stripe n'est **jamais** une preuve suffisante pour créer une Order : seul le traitement serveur du résultat confirmé fait foi.
 
 ### 16.15 Accès aux Orders invitées : jetons et sessions internes
 
@@ -1895,11 +1927,28 @@ La fondation interne ajoutée comprend :
 
 **Analogie :** le jeton principal est une **clé personnelle durable** remise au client ; la session est le **badge visiteur de 24 heures** délivré après présentation de la clé. Révoquer la clé doit également rendre les anciens badges inutilisables.
 
-Le module et le médiateur sont **strictement internes**. Aucun échange HTTP public, cookie invité, page de consultation ou envoi de lien par Resend n'a été ouvert à ce stade. Les protections Customer existantes restent en place. Les tests ciblés réalisés lors du jalon ont abouti à **14/14 tests unitaires** et **7/7 tests d'intégration PostgreSQL**, avec nettoyage confirmé des bases temporaires.
+**État lors de l’introduction de cette fondation :** le module et le médiateur étaient strictement internes ; aucun échange HTTP public, cookie invité, page de consultation ou envoi de lien par Resend n’était ouvert. Les protections Customer étaient conservées et les tests du jalon avaient abouti à **14/14 tests unitaires** et **7/7 tests d’intégration PostgreSQL**, avec nettoyage confirmé des bases temporaires. **Depuis, les raccordements HTTP ont été préparés, mais le paiement invité reste désactivé** (voir § 16.17).
 
-Pour le parcours public futur, les choix de conception validés sont : lien comportant l'identifiant d'Order dans son chemin et le jeton dans le **fragment `#`** (non transmis dans la requête HTTP initiale), suppression rapide du fragment dans l'historique navigateur, session transportée par un cookie `HttpOnly`, renouvellement de lien par e-mail avec réponse non révélatrice, révocation des sessions précédentes et limitations anti-abus persistées dans PostgreSQL. **Ces mécanismes de transport et d'envoi ne sont pas encore implémentés.**
+Pour le parcours public futur, les choix de conception validés sont : lien comportant l'identifiant d'Order dans son chemin et le jeton dans le **fragment `#`** (non transmis dans la requête HTTP initiale), suppression rapide du fragment dans l'historique navigateur, session transportée par un cookie `HttpOnly`, renouvellement de lien par e-mail avec réponse non révélatrice, révocation des sessions précédentes et limitations anti-abus persistées dans PostgreSQL. **Au 16/11/2026**, les composants de transport, d’échange et de consultation sont préparés mais non activés. Le **premier accès lors du retour Stripe préparé** conserve le jeton côté serveur et remet une session `HttpOnly` après vérification ; **l’envoi de liens par e-mail / Resend n’est pas implémenté**. Cela ne change pas les décisions relatives aux liens futurs (voir § 16.17).
 
 Un cookie `HttpOnly` peut être comparé à une **enveloppe que le navigateur remet au serveur automatiquement** : le JavaScript de la page ne peut pas lire directement son contenu. Cette enveloppe n'est toutefois pas, à elle seule, une preuve suffisante : le serveur doit toujours vérifier la session et sa chaîne d'autorisation.
+
+#### Limitation des tentatives et identification fiable des visiteurs — décision de laboratoire du 15/11/2026
+
+L'**échange du jeton principal contre une session invitée** doit être protégé contre les essais répétés. Il ne s'agit pas de limiter chaque consultation normale d'une commande déjà autorisée. Les paramètres **validés pour la préparation en laboratoire**, sans activation publique à ce stade, sont les suivants :
+
+- **5 tentatives au maximum par paire adresse IP + Order sur 15 minutes** ; les commandes disposent de compteurs distincts pour ce critère ;
+- **20 tentatives au maximum par adresse IP sur 15 minutes**, toutes les Orders confondues ;
+- **aucun blocage global d'une Order**, afin qu'un tiers ne puisse pas en priver volontairement tous les détenteurs légitimes d'un accès ;
+- **compteurs persistants dans PostgreSQL** et **refus de l'échange si leur contrôle est indisponible** (protection dite *fail-closed* : en cas de panne du contrôle de sécurité, l'accès n'est pas accordé par défaut).
+
+Une **adresse IP partagée** correspond, par exemple, à plusieurs membres d'une famille ou à plusieurs clients passant par la même connexion d'entreprise ou de réseau mobile. Les compteurs par paire IP + Order évitent de confondre directement des commandes différentes, et un refus temporaire doit communiquer un délai de réessai précis. **Le plafond commun de 20 tentatives par IP peut néanmoins affecter plusieurs clients légitimes** : ce risque devra être apprécié avant l'ouverture publique, sans modifier les seuils décidés sans nouvelle validation.
+
+Un **proxy** est un serveur intermédiaire qui relaie les requêtes. Pour empêcher qu'un attaquant falsifie son adresse IP dans les en-têtes HTTP, la préparation de laboratoire part de l'**adresse du pair réseau** (le serveur qui se connecte directement) et n'accepte les informations d'adresse transmises par les en-têtes **qu'en provenance de proxys explicitement approuvés**. Avant le déploiement, il faudra vérifier cette chaîne de confiance sur l'hébergement réellement retenu : à défaut, tous les visiteurs pourraient être comptés sous l'adresse d'un même proxy, ou des en-têtes falsifiés pourraient contourner les limitations. **Aucune configuration de proxy opérationnelle n'est approuvée ni modifiée par cette décision de laboratoire.**
+
+**Information à communiquer aux clients :** pour le **commerçant exploitant la boutique**, expliquer les mécanismes, les situations de limitation temporaire, leurs conséquences possibles sur les réseaux partagés et la manière dont l'hébergement les protège. Pour le **visiteur acheteur**, prévoir une information compréhensible sur la confidentialité de l'accès à sa commande, la durée des accès et les messages de réessai en cas de limitation. La communication publique n'a pas à révéler les seuils exacts ni les détails permettant de contourner les protections. Les textes et obligations d'information à destination des visiteurs sont à traiter avec la tâche privée `RGPD-01` ; leur rédaction et leur mise en place ne sont pas considérées comme réalisées ici.
+
+**État :** ces paramètres ont été décidés pour un **candidat de laboratoire**. Des tests des frontières HTTP sur serveurs éphémères ont depuis réussi (§ 16.17), mais le parcours complet et le comportement derrière les proxys de l’environnement final restent à valider avant l’activation publique. La décision ne modifie ni les droits Customer ni le blocage actuel du paiement invité.
 
 ### 16.16 État du parcours Stripe Checkout A2 au 15/11/2026
 
@@ -1914,6 +1963,28 @@ Un cookie `HttpOnly` peut être comparé à une **enveloppe que le navigateur re
 La correction préventive de la réutilisation des collections a été validée dans le laboratoire jetable, puis activée sur Medusa local ; ces succès ne sont pas une preuve que tous les cas de reprise, de compensation et d'idempotence sont clôturés. **PAY-01, PAY-02 et A2 restent ouverts.** Le paiement invité reste bloqué, conformément au § 16.14.
 
 **Authentification historique à traiter séparément :** le cookie `medusa_customer_token` et le cookie de preuve du panier invité remplissent encore des fonctions nécessaires. Les pages legacy consultent toujours `sessionStorage.user` et un ancien `authToken` produit côté navigateur à partir de l'e-mail ; ce dernier ne constitue pas une preuve d'authentification côté serveur. La passerelle Firestore → Medusa reste utilisée pour migrer des comptes lors de leur connexion. Le diagnostic n'a supprimé aucun de ces mécanismes ; leur éventuel remplacement exige une conception et une validation distinctes, notamment pour les autorisations des pages `seller` et l'accès des comptes non encore migrés.
+
+### 16.17 Préparation du paiement invité au 16/11/2026 : raccordements, sécurité et limites
+
+**Principe :** Express reste le point d’entrée du navigateur ; Medusa réalise les opérations métier internes. Le code a été raccordé, **sans activation effective des achats invités**. L’étape correspond à une préparation validée par des tests ciblés, pas à un achat sur le site local.
+
+| Composant | Préparation livrée | Ce qui reste inactif ou non validé |
+| --- | --- | --- |
+| **Express** | Routeur `/guest-orders`, vérification du navigateur, transport HTTP signé vers Medusa et consultation limitée | Sans configuration exploitable, les requêtes invitées sont refusées ; le paiement invité demeure refusé par l’endpoint Checkout actif. |
+| **Medusa** | Adaptateurs internes `/internal/guest/:operation`, preuve de paiement serveur, première remise transactionnelle et protections anti-rejeu / anti-abus | Aucun test de bout en bout avec le backend Medusa principal rechargé et un achat invité Stripe. |
+| **Retour navigateur** | Contrôleur `public/js/guest-checkout-return.js` préparé pour obtenir le statut et l’accès limité après confirmation côté serveur | Contrôleur non chargé par une page ; aucun changement visuel ni parcours utilisateur activé. |
+
+**Première remise sécurisée :** le simple identifiant `session_id` dans l’URL ou le statut `completed` d’une commande **ne prouvent pas** que le visiteur a payé ni qu’il est autorisé. Le serveur vérifie le reçu Checkout finalisé et la correspondance **panier – session Stripe – commande – Payment Collection**, ainsi que la capture financière, les montants/devises et l’absence de remboursement ou d’opération de remboursement. L’opération PostgreSQL utilise des transactions et des verrous. Des retours concurrents ou répétés doivent retrouver le même accès légitime sans invalider une session existante ; les accès révoqués, supprimés ou expirés ne sont pas réactivés.
+
+Le navigateur ne reçoit pas le jeton principal brut lors de ce retour préparé : il reçoit une référence limitée à la commande et un **cookie de session `HttpOnly`**. Les durées restent de **90 jours pour le jeton principal** et **24 heures pour la session**. Les consultations sont limitées aux informations de la commande autorisée. Les choix de liens futurs à fragment `#` du § 16.15 sont conservés ; **Resend n’est pas intégré**.
+
+**Protection du canal interne :** les échanges Express–Medusa utilisent une signature HMAC couvrant la méthode, le chemin, l’horodatage, un nonce et les **octets exacts du corps**. Les nonces déjà employés sont refusés par un registre PostgreSQL ; une signature ou un contrôle de sécurité indisponible doit conduire au refus. Les limites anti-abus et les règles d’identification IP / proxys restent celles du § 16.15.
+
+**Configuration prévue, mais non appliquée :** `MVDW_GUEST_INTERNAL_URL`, `MVDW_GUEST_INTERNAL_SECRET`, `MVDW_GUEST_LIMIT_PEPPER`, `MVDW_GUEST_FIRST_ACCESS_SECRET`, `MVDW_GUEST_ORDER_ORIGIN`, `MVDW_GUEST_TRUSTED_PROXIES`, ainsi que la preuve de panier existante `MVDW_GUEST_CART_SECRET`. Les secrets doivent rester distincts et côté serveur ; la clé de première remise doit être durable et ne doit pas être remplacée comme si cela constituait une reprise normale. **Aucune valeur secrète n’est consignée ici.**
+
+**Base PostgreSQL principale :** les tables d’accès et de session invitées décrites au § 15.12 sont déjà documentées. Les SQL préparés pour les compteurs et l’anti-rejeu concernent `public.a2_guest_exchange_limit` et `public.a2_guest_internal_nonce` ; **leur application à la base principale n’a pas été autorisée ni réalisée dans cette phase**. Cette opération, les droits nécessaires et la configuration des services relèvent de l’**étape 5**, après accord exprès.
+
+**Validation :** **32 tests techniques réussis** (dont des serveurs HTTP éphémères avec services métier simulés) et **24/24 tests PostgreSQL jetables réussis** (transactions et vérification financière avec tables financières minimales). Ces tests ne démontrent **ni le fonctionnement complet de Medusa dans l’environnement principal, ni un achat invité Stripe de bout en bout**. Un essai local en mode test constitue l’**étape 6** et requiert un nouvel accord. L’ouverture publique reste une décision ultérieure ; PAY-03 / Resend et les autres conditions de mise en production ne sont pas considérés comme achevés.
 
 ---
 

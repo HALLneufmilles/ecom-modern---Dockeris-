@@ -1,6 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { Modules } from "@medusajs/framework/utils"
-import type { IOrderModuleService } from "@medusajs/types"
+import { getOrderDetailWorkflow } from "@medusajs/medusa/core-flows"
 import { GUEST_ORDER_ACCESS_MODULE } from "../modules/guest-order-access"
 import type GuestOrderAccessModuleService from "../modules/guest-order-access/service"
 
@@ -71,33 +70,28 @@ const projectGuestOrder = (order: GuestOrderSource): GuestOrderView => ({
 export const retrieveGuestOrderForAccessToken = async (
   container: MedusaContainer,
   orderId: unknown,
-  token: unknown
+  token: unknown,
+  useSession = false
 ): Promise<GuestOrderView | null> => {
   if (typeof orderId !== "string" || !orderId) return null
 
   const accessService = container.resolve<GuestOrderAccessModuleService>(
     GUEST_ORDER_ACCESS_MODULE
   )
-  const accessGranted = await accessService.verifyGuestOrderAccess(orderId, token)
+  const verify = () => useSession
+    ? accessService.verifyGuestOrderSession(orderId, token)
+    : accessService.verifyGuestOrderAccess(orderId, token)
+  const accessGranted = await verify()
   if (!accessGranted) return null
 
-  const orderService = container.resolve<IOrderModuleService>(Modules.ORDER)
-  const order = await orderService.retrieveOrder(orderId, {
-    select: [
-      "id",
-      "display_id",
-      "status",
-      "customer_id",
-      "payment_status",
-      "fulfillment_status",
-      "currency_code",
-      "total",
-    ],
-    relations: ["items"],
-  }) as unknown as GuestOrderSource
+  const { result: order } = await getOrderDetailWorkflow(container).run({ input: {
+    order_id: orderId,
+    fields: ["id", "display_id", "status", "customer_id", "currency_code", "total",
+      "items.product_title", "items.title", "items.variant_title", "items.thumbnail", "items.quantity", "items.unit_price"],
+  } }) as { result: GuestOrderSource }
 
   // Keep the guest and completed constraints at the retrieval boundary as well.
-  if (order.status !== "completed" || order.customer_id) return null
+  if (!order || order.id !== orderId || !["pending", "completed"].includes(order.status || "") || order.customer_id || !await verify()) return null
 
   return projectGuestOrder(order)
 }

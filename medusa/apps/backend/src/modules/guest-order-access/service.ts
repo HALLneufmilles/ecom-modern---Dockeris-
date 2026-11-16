@@ -1,5 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto"
 import { ContainerRegistrationKeys, MedusaService, generateEntityId } from "@medusajs/framework/utils"
+const { finalizedSql } = require("./financial-proof.cjs")
+const { createFirstGuestAccess } = require("./first-access-prepared.cjs")
+const { postgresFirstAccessStore } = require("./first-access-store.cjs")
 import GuestOrderAccess from "./models/guest-order-access"
 import GuestOrderSession from "./models/guest-order-session"
 
@@ -30,6 +33,7 @@ export type GuestOrderSessionRecord = {
 type GuestOrder = {
   id: string
   status: string
+  a2_finalized?: boolean
   customer_id?: string | null
 }
 
@@ -100,7 +104,7 @@ const hashesMatch = (storedHash: string, candidateHash: string): boolean => {
 }
 
 export const isConfirmedGuestOrder = (order: GuestOrder): boolean => (
-  order.status === "completed" && !order.customer_id
+  ["pending", "completed"].includes(order.status) && order.a2_finalized === true && !order.customer_id
 )
 
 const expiresAtFrom = (now: Date): Date => {
@@ -175,7 +179,8 @@ export class GuestOrderAccessTokenService {
     const tokenHash = hashGuestOrderAccessToken(token)
     return this.store.withOrderLock(orderId, async (transaction) => {
       const access = await transaction.findByOrderAndHash(orderId, tokenHash)
-      return Boolean(access && isActive(access, this.now()) && hashesMatch(access.token_hash, tokenHash))
+      const order = await transaction.retrieveGuestOrder(orderId)
+      return Boolean(order && isConfirmedGuestOrder(order) && access && isActive(access, this.now()) && hashesMatch(access.token_hash, tokenHash))
     })
   }
 
@@ -255,7 +260,7 @@ type KnexConnection = {
   transaction: <T>(callback: (transaction: KnexTransaction) => Promise<T>) => Promise<T>
 }
 
-const createStore = (connection: KnexConnection): GuestOrderAccessStore => ({
+export const createStore = (connection: KnexConnection): GuestOrderAccessStore => ({
   withOrderLock: (orderId, callback) => connection.transaction(async (transaction) => {
     // Serializes issuance, renewal, revocation, exchange, and session checks
     // for one Order. The lock is released automatically on commit/rollback.
@@ -264,7 +269,7 @@ const createStore = (connection: KnexConnection): GuestOrderAccessStore => ({
     return callback({
       retrieveGuestOrder: async (lockedOrderId) => (
         transaction("order")
-          .select("id", "status", "customer_id")
+          .select("id", "status", "customer_id", (transaction as any).raw(finalizedSql))
           .where({ id: lockedOrderId })
           .whereNull("deleted_at")
           .first() as Promise<GuestOrder | undefined>
@@ -318,15 +323,21 @@ class GuestOrderAccessModuleService extends MedusaService({
   GuestOrderAccess,
   GuestOrderSession,
 }) {
+  private readonly connection: KnexConnection
   private readonly tokenService: GuestOrderAccessTokenService
 
   constructor(container: Record<string, unknown>) {
     super(container)
     const connection = container[ContainerRegistrationKeys.PG_CONNECTION] as KnexConnection
 
+    this.connection = connection
     this.tokenService = new GuestOrderAccessTokenService(
       createStore(connection)
     )
+  }
+
+  async firstGuestOrderAccess(cartId: string, stripeSessionId: string, secret: string) {
+    return createFirstGuestAccess({ secret, store: postgresFirstAccessStore(this.connection) })({ cartId, stripeSessionId })
   }
 
   async issueGuestOrderAccess(orderId: string): Promise<IssuedGuestOrderAccess> {

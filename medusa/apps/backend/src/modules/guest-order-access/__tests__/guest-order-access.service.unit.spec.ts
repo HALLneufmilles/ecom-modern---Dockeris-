@@ -6,6 +6,7 @@ import {
   generateGuestOrderAccessToken,
   hashGuestOrderAccessToken,
   hashGuestOrderSessionToken,
+  isConfirmedGuestOrder,
   type GuestOrderAccessRecord,
   type GuestOrderAccessStore,
   type GuestOrderSessionRecord,
@@ -38,6 +39,7 @@ const createStore = ({
         retrieveGuestOrder: async (lockedOrderId) => ({
           id: lockedOrderId,
           status,
+          a2_finalized: status === "completed",
           customer_id: customerId,
         }),
         revokeActive: async (lockedOrderId, revokedAt) => {
@@ -92,6 +94,12 @@ const createService = ({
 }
 
 describe("guest order access tokens", () => {
+  it("requires financial evidence independently of the completed/pending status", () => {
+    expect(isConfirmedGuestOrder({ id: "order_fixture", status: "completed" })).toBe(false)
+    expect(isConfirmedGuestOrder({ id: "order_fixture", status: "completed", a2_finalized: false })).toBe(false)
+    expect(isConfirmedGuestOrder({ id: "order_fixture", status: "pending", a2_finalized: true })).toBe(true)
+    expect(isConfirmedGuestOrder({ id: "order_fixture", status: "completed", a2_finalized: true, customer_id: "cus_fixture" })).toBe(false)
+  })
   it("generates opaque random values and only persists a SHA-256 hash", async () => {
     const first = generateGuestOrderAccessToken()
     const second = generateGuestOrderAccessToken()

@@ -1,4 +1,4 @@
-param([switch]$CaptureR63, [switch]$CaptureRolesLab, [switch]$MedusaIsolated, [switch]$CompensationOnly, [switch]$RecoveryOnly, [switch]$CollectionOnly)
+param([switch]$CaptureR63, [switch]$CaptureRolesLab, [switch]$MedusaIsolated, [switch]$CompensationOnly, [switch]$RecoveryOnly, [switch]$CollectionOnly, [switch]$GuestOnly, [switch]$GuestAccessOnly, [switch]$GuestViewOnly, [switch]$GuestStockOnly, [switch]$GuestLimitsOnly, [switch]$GuestExchangeOnly, [switch]$GuestChannelOnly)
 # Restore validation, optionally followed by the authorized real-schema capture experiment.
 # Run from the repository root. No Git mutation; no Docker pull; no source write.
 $ErrorActionPreference = 'Stop'
@@ -6,6 +6,13 @@ Set-StrictMode -Version Latest
 if ($CompensationOnly -and -not $MedusaIsolated) { throw 'CompensationOnly requires MedusaIsolated.' }
 if ($RecoveryOnly -and (-not $MedusaIsolated -or $CompensationOnly)) { throw 'RecoveryOnly requires MedusaIsolated and excludes CompensationOnly.' }
 if ($CollectionOnly -and (-not $MedusaIsolated -or $CompensationOnly -or $RecoveryOnly)) { throw 'CollectionOnly requires MedusaIsolated and excludes other targeted modes.' }
+if ($GuestOnly -and (-not $MedusaIsolated -or $CompensationOnly -or $RecoveryOnly -or $CollectionOnly)) { throw 'GuestOnly requires MedusaIsolated and excludes other modes.' }
+if ($GuestAccessOnly -and (-not $MedusaIsolated -or $CompensationOnly -or $RecoveryOnly -or $CollectionOnly -or $GuestOnly)) { throw 'GuestAccessOnly requires MedusaIsolated and excludes other modes.' }
+if ($GuestViewOnly -and -not $GuestAccessOnly) { throw 'GuestViewOnly requires GuestAccessOnly.' }
+if ($GuestExchangeOnly -and (-not $GuestAccessOnly -or $GuestViewOnly -or $GuestLimitsOnly)) { throw 'GuestExchangeOnly requires exclusive GuestAccessOnly scope.' }
+if ($GuestChannelOnly -and -not $GuestLimitsOnly) { throw 'GuestChannelOnly requires GuestLimitsOnly.' }
+if ($GuestStockOnly -and -not $GuestOnly) { throw 'GuestStockOnly requires GuestOnly.' }
+if ($GuestLimitsOnly -and (-not $MedusaIsolated -or $CompensationOnly -or $RecoveryOnly -or $CollectionOnly -or $GuestOnly -or $GuestAccessOnly -or $GuestViewOnly -or $GuestStockOnly)) { throw 'GuestLimitsOnly requires an exclusive MedusaIsolated scope.' }
 if (@($CaptureR63,$CaptureRolesLab,$MedusaIsolated | Where-Object { $_ }).Count -gt 1) { throw 'Select one capture experiment per disposable restore.' }
 $repo = (Get-Location).Path
 $artifact = '412d8ae9-ac22-4bab-a691-7d7cc7d25b48'
@@ -56,6 +63,12 @@ if ($MedusaIsolated) {
         $codeHashes[$inputFile] = File-Hash (Join-Path $base $inputFile)
     }
     $codeHashes['pay01-operational.cjs'] = File-Hash (Join-Path $base 'pay01-operational.cjs')
+    foreach ($inputFile in @('guest-access-candidate.cjs','pay-guest-access.cjs','guest-view-candidate.cjs','pay-guest-view.cjs','../../medusa/apps/backend/src/api/guest-order-access.ts','../../medusa/apps/backend/src/modules/guest-order-access/service.ts','../../medusa/apps/backend/src/modules/guest-order-access/models/guest-order-access.ts','../../medusa/apps/backend/src/modules/guest-order-access/models/guest-order-session.ts')) { $codeHashes[$inputFile] = File-Hash (Join-Path $base $inputFile) }
+    foreach ($inputFile in @('pay-guest-stock.cjs','guest-stock-guard.cjs','../../server.js')) { $codeHashes[$inputFile] = File-Hash (Join-Path $base $inputFile) }
+    foreach ($inputFile in @('guest-exchange-limits.cjs','guest-limits-runtime.cjs','../../guest-exchange-limits.cjs','../../medusa/apps/backend/src/modules/guest-order-access/exchange-limits.cjs')) { $codeHashes[$inputFile] = File-Hash (Join-Path $base $inputFile) }
+    foreach ($inputFile in @('guest-exchange-candidate.cjs','guest-exchange-http-candidate.cjs','guest-view-http-candidate.cjs','guest-fragment-candidate.cjs','pay-guest-exchange.cjs')) { $codeHashes[$inputFile] = File-Hash (Join-Path $base $inputFile) }
+    foreach ($inputFile in @('guest-channel-runtime.cjs','../../guest-internal-client.cjs','../../medusa/apps/backend/src/modules/guest-order-access/internal-auth.cjs','../../medusa/apps/backend/src/modules/guest-order-access/internal-bridge.cjs','../../medusa/apps/backend/src/modules/stripe-reconciliation/prepared-migrations/guest-internal-replay.sql')) { $codeHashes[$inputFile] = File-Hash (Join-Path $base $inputFile) }
+    $codeHashes['guest-checkout-candidate.cjs'] = File-Hash (Join-Path $base 'guest-checkout-candidate.cjs')
     $codeHashes['pay-collection.cjs'] = File-Hash (Join-Path $base 'pay-collection.cjs')
     foreach ($route in @('api/store/payment-collections/route.ts','api/store/payment-collections/[id]/payment-sessions/route.ts')) {
         $inputFile = "../../medusa/apps/backend/src/$route"
@@ -112,6 +125,13 @@ if ($MedusaIsolated) { $captureArgs = @('--capture','medusa-isolated') }
 if ($CompensationOnly) { $captureArgs += @('--compensation-only','true') }
 if ($RecoveryOnly) { $captureArgs += @('--recovery-only','true') }
 if ($CollectionOnly) { $captureArgs += @('--collection-only','true') }
+if ($GuestOnly) { $captureArgs += @('--guest-only','true') }
+if ($GuestAccessOnly) { $captureArgs += @('--guest-access-only','true') }
+if ($GuestViewOnly) { $captureArgs += @('--guest-view-only','true') }
+if ($GuestExchangeOnly) { $captureArgs += @('--guest-exchange-only','true') }
+if ($GuestStockOnly) { $captureArgs += @('--guest-stock-only','true') }
+if ($GuestLimitsOnly) { $captureArgs += @('--limits-only','true'); $evidence = @('--artifact',$artifact) }
+if ($GuestChannelOnly) { $captureArgs += @('--channel-only','true') }
 $log = Join-Path $dir ("validation-r6422-" + [Guid]::NewGuid().ToString('N') + '.log')
 $result = 'NON_VALIDE'
 $restoreStarted = $false
@@ -136,14 +156,25 @@ try {
         if ($text.Contains('Disposable target:') -or $text.Contains('Creation not confirmed')) {
             $result = 'NETTOYAGE_NON_VALIDE_OU_ECHOUE'
         } else { $result = 'ECHEC_AVANT_CREATION' }
-    } elseif ($restoreExit -eq 0 -and $text.Contains('SUCCESS: real schema restoration and disposable cleanup completed.') -and
+    } elseif ($GuestChannelOnly -and $restoreExit -eq 0 -and $text.Contains('GUEST_LIMITS_ONLY=SUCCESS') -and $text.Contains('NETWORK_BARRIER=SUCCESS') -and $text.Contains('GUEST_CHANNEL_POSTGRES=SUCCESS')) {
+        $result = 'LIMITES_CONFORMES_ET_NETTOYAGE_REUSSI'
+    } elseif ($GuestLimitsOnly -and -not $GuestChannelOnly -and $restoreExit -eq 0 -and $text.Contains('GUEST_LIMITS_ONLY=SUCCESS') -and
+              $text.Contains('NETWORK_BARRIER=SUCCESS') -and $text.Contains('GUEST_LIMITS_CONCURRENCY_AND_NAT=SUCCESS') -and
+              $text.Contains('GUEST_LIMITS_RESTART_EXPIRY_AND_FAIL_CLOSED=SUCCESS')) {
+        $result = 'LIMITES_CONFORMES_ET_NETTOYAGE_REUSSI'
+    } elseif (-not $GuestLimitsOnly -and $restoreExit -eq 0 -and $text.Contains('SUCCESS: real schema restoration and disposable cleanup completed.') -and
               (-not $CaptureR63 -or $text.Contains('CAPTURE_R63_REAL_SCHEMA=SUCCESS')) -and
               (-not $CaptureRolesLab -or $text.Contains('CAPTURE_ROLES_LAB=SUCCESS')) -and
               (-not $MedusaIsolated -or ($text.Contains('CAPTURE_MIGRATION_AND_REPLAY=SUCCESS') -and
                 (($CompensationOnly -and $text.Contains('PAY_COMPENSATION_TARGETED=SUCCESS')) -or
                  ($RecoveryOnly -and $text.Contains('PAY_CHECKOUT_OPERATIONAL_RECOVERY=SUCCESS')) -or
                  ($CollectionOnly -and $text.Contains('PAY_COLLECTION_COMPENSATED_FIXTURE=SUCCESS') -and $text.Contains('PAY_COLLECTION_RETRY_ISOLATION=SUCCESS')) -or
-                 (-not $CompensationOnly -and -not $RecoveryOnly -and -not $CollectionOnly -and $text.Contains('MEDUSA_ISOLATED=SUCCESS'))) -and
+                 ($GuestStockOnly -and $text.Contains('PAY_GUEST_STOCK_AND_RESERVATION=SUCCESS')) -or
+                 ($GuestOnly -and -not $GuestStockOnly -and $text.Contains('PAY_GUEST_ORDER_AND_UNIQUENESS=SUCCESS') -and $text.Contains('PAY_GUEST_COMPENSATION_RECOVERY=SUCCESS')) -or
+                 ($GuestAccessOnly -and -not $GuestViewOnly -and -not $GuestExchangeOnly -and $text.Contains('PAY_GUEST_ACCESS_ELIGIBILITY=SUCCESS')) -or
+                 ($GuestExchangeOnly -and $text.Contains('PAY_GUEST_HTTP_COOKIE_VIEW=SUCCESS')) -or
+                 ($GuestAccessOnly -and $GuestViewOnly -and $text.Contains('PAY_GUEST_INTERNAL_VIEW=SUCCESS')) -or
+                 (-not $CompensationOnly -and -not $RecoveryOnly -and -not $CollectionOnly -and -not $GuestOnly -and -not $GuestAccessOnly -and $text.Contains('MEDUSA_ISOLATED=SUCCESS'))) -and
                 $text.Contains('Disposable Medusa removal verified.')))) {
         $result = 'RESTAURATION_CONFORME_ET_NETTOYAGE_REUSSI'
     } elseif ($text.Contains('Catalog structures differ; capture not authorized') -or
@@ -166,4 +197,4 @@ try {
     if ($restoreStarted) { Write-Output "JOURNAL=$log" }
     if (-not $unchanged) { throw 'Git/SHA256 guard failed; result cannot be accepted.' }
 }
-if ($result -ne 'RESTAURATION_CONFORME_ET_NETTOYAGE_REUSSI') { throw "Validation non approuvee: $result" }
+if ($result -ne 'RESTAURATION_CONFORME_ET_NETTOYAGE_REUSSI' -and -not ($GuestLimitsOnly -and $result -eq 'LIMITES_CONFORMES_ET_NETTOYAGE_REUSSI')) { throw "Validation non approuvee: $result" }

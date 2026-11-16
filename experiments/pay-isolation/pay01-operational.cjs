@@ -74,14 +74,15 @@ async function installSimulatedStripe(database,loseRefundResponse) {
   return {client,session,restore(){for(const restore of restores.reverse())restore();}};
 }
 
-async function createFixture(container,database,phase) {
+async function createFixture(container,database,phase,guest=false,paid=true) {
   const channel=await container.resolve('sales_channel').createSalesChannels({name:'A2 operational '+phase});
   const customer=await container.resolve('customer').createCustomers({email:phase+'@example.invalid'});
   const product=await container.resolve('product').createProducts({title:'A2 fiction',handle:'a2-operational-'+phase,status:'published',
     options:[{title:'Size',values:['One']}],
     variants:[{title:'One',manage_inventory:false,options:{Size:'One'}}]});
   await container.resolve('link').create({product:{product_id:product.id},sales_channel:{sales_channel_id:channel.id}});
-  const cart=await container.resolve('cart').createCarts({customer_id:customer.id,currency_code:'eur',
+  // Deliberately reuse a Customer email: it must not grant their identity.
+  const cart=await container.resolve('cart').createCarts({customer_id:guest?null:customer.id,currency_code:'eur',
     sales_channel_id:channel.id,email:customer.email,
     items:[{title:'Fiction',variant_id:product.variants[0].id,quantity:1,unit_price:100,requires_shipping:false}]});
   const collection=await container.resolve('payment').createPaymentCollections({currency_code:'eur',amount:100});
@@ -93,14 +94,14 @@ async function createFixture(container,database,phase) {
       success_url:'https://example.invalid/success',cancel_url:'https://example.invalid/cancel'}
   });
   const cs=paymentSession.data.id;
-  await database.raw("UPDATE a2_stripe_session SET payload=payload || ?::jsonb WHERE id=?",
+  if(paid) await database.raw("UPDATE a2_stripe_session SET payload=payload || ?::jsonb WHERE id=?",
     [JSON.stringify({status:'complete',payment_status:'paid'}),cs]);
   await database.raw('INSERT INTO a2_operational_fixture(phase,cart_id,session_id,stripe_session_id) VALUES (?,?,?,?)',
     [phase,cart.id,paymentSession.id,cs]);
   return {cart_id:cart.id,session_id:paymentSession.id,stripe_session_id:cs};
 }
 
-async function verifyOperationalCheckout(container,database,phase,diagnostic=false) {
+async function verifyOperationalCheckout(container,database,phase,diagnostic=false,guest=false,guestAccess=false,guestView=false,guestStock=false,guestExchange=false,pepper=null) {
   const observers=[];
   let fixture;
   const trace=(stage,details={})=>{if(diagnostic)console.log('A2_COMP_DIAG='+JSON.stringify({stage,...details}));};
@@ -144,7 +145,7 @@ async function verifyOperationalCheckout(container,database,phase,diagnostic=fal
   try {
     fixture=phase==='resume'
       ? (await database.raw("SELECT * FROM a2_operational_fixture WHERE phase='fail'")).rows[0]
-      : await createFixture(container,database,phase);
+      : await createFixture(container,database,phase,guest);
     assert.ok(fixture);
     const signed=await simulation.session(fixture.stripe_session_id);
     const event={id:'evt_a2_operational_'+phase,object:'event',type:'checkout.session.completed',livemode:false,data:{object:signed}};
@@ -154,6 +155,34 @@ async function verifyOperationalCheckout(container,database,phase,diagnostic=fal
       const res=response();
       await POST({scope:container,headers:{'stripe-signature':header},rawBody:Buffer.from(raw),body:event},res);
       return res.statusCode;
+    }
+    if(guestStock) {
+      assert.equal(guest,true);
+      const stockTest=require('./pay-guest-stock.cjs');
+      const stock=await stockTest.prepareGuestStock(container,database,fixture,2);
+      const available=await stockTest.checkAvailability(container,stock.cart);
+      assert.equal(available.sufficient,true);assert.equal(available.lines[0].available_quantity,2);
+      assert.equal(await invoke(),200);
+      await stockTest.verifyReservation(container,database,fixture,stock);
+      const empty=await createFixture(container,database,'stock-empty',true,false);
+      const emptyStock=await stockTest.prepareGuestStock(container,database,empty,0);
+      const unavailable=await stockTest.checkAvailability(container,emptyStock.cart);
+      assert.equal(unavailable.sufficient,false);assert.equal(unavailable.lines[0].reason,'insufficient_inventory');
+      const guardSource=require('fs').readFileSync('/lab/app/stock-entry-guard.txt','utf8');
+      const guard=require('node:vm').runInNewContext('('+guardSource+')',{retrieveCartInventory:()=>unavailable});
+      await assert.rejects(guard(emptyStock.cart,null,'fictional-cart-proof'),{status:409});
+      assert.equal(Number((await database.raw('SELECT count(*) n FROM payment WHERE payment_session_id=? AND captured_at IS NOT NULL',[empty.session_id])).rows[0].n),0);
+      assert.equal(Number((await database.raw('SELECT count(*) n FROM order_cart WHERE cart_id=? AND deleted_at IS NULL',[empty.cart_id])).rows[0].n),0);
+      assert.equal((await simulation.session(empty.stripe_session_id)).payment_status,'unpaid');
+      console.log('PAY_GUEST_STOCK_AND_RESERVATION=SUCCESS');return;
+    }
+    if(guestAccess) {
+      assert.equal(guest,true);
+      assert.equal(await invoke(),200);
+      if(guestExchange) await require('./pay-guest-exchange.cjs').verifyGuestExchange(container,database,fixture.cart_id,pepper);
+      else if(guestView) await require('./pay-guest-view.cjs').verifyGuestView(container,database,fixture.cart_id);
+      else await require('./pay-guest-access.cjs').verifyGuestAccess(database,fixture.cart_id);
+      return;
     }
     assert.equal(await invoke('invalid-signature'),400);
     await assert.rejects(provider.getWebhookActionAndData({}),{code:'PAY_PROTECTED_ENTRY_REQUIRED'});
@@ -172,6 +201,10 @@ async function verifyOperationalCheckout(container,database,phase,diagnostic=fal
       assert.equal(Number((await database.raw('SELECT count(*) n FROM order_cart WHERE cart_id=? AND deleted_at IS NULL',[fixture.cart_id])).rows[0].n),1);
       assert.equal(Number((await database.raw('SELECT count(*) n FROM payment WHERE payment_session_id=? AND captured_at IS NOT NULL AND deleted_at IS NULL',[fixture.session_id])).rows[0].n),1);
       assert.equal((await database.raw('SELECT state FROM reconciliation_checkout_receipt WHERE stripe_session_id=?',[fixture.stripe_session_id])).rows[0].state,'completed');
+      if(guest) {
+        const orders=(await database.raw('SELECT o.customer_id FROM public."order" o JOIN order_cart oc ON oc.order_id=o.id WHERE oc.cart_id=? AND oc.deleted_at IS NULL',[fixture.cart_id])).rows;
+        assert.deepEqual(orders,[{customer_id:null}],'Guest email must not acquire a Customer identity');
+      }
       console.log('PAY_CHECKOUT_OPERATIONAL_SUCCESS=SUCCESS');
     } else if(phase==='fail') {
       assert.equal(await invoke(),500);

@@ -1,6 +1,7 @@
 param([switch]$RecoveryCasesOnly, [switch]$CollectionCasesOnly)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$GuestChannelOnly=$false
 # Execute the real result-classification block with fictional output only.
 # Never invoke the launcher, Docker, Git, PostgreSQL or its finally block.
 $tokens = $null
@@ -23,6 +24,12 @@ function Check-Result([string]$Name, [bool]$Targeted, [string[]]$Lines, [int]$Ex
     $CompensationOnly = $Targeted
     $RecoveryOnly = $Recovery
     $CollectionOnly = $Collection
+    $GuestOnly = $false
+    $GuestAccessOnly = $false
+    $GuestViewOnly = $false
+    $GuestStockOnly = $false
+    $GuestExchangeOnly = $false
+    $GuestLimitsOnly = $false
     $CaptureR63 = $false
     $CaptureRolesLab = $false
     $restoreExit = $ExitCode

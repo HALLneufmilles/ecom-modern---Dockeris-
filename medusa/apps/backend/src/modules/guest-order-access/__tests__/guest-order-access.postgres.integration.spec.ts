@@ -1,266 +1,138 @@
-import {
-  ContainerRegistrationKeys,
-  Modules,
-  OrderStatus,
-} from "@medusajs/framework/utils"
-import { medusaIntegrationTestRunner } from "@medusajs/test-utils"
-import type { IOrderModuleService } from "@medusajs/types"
-import { GUEST_ORDER_ACCESS_MODULE } from "../index"
-import GuestOrderAccessModuleService, {
-  GuestOrderAccessUnavailableError,
-  generateGuestOrderAccessToken,
-  hashGuestOrderAccessToken,
-  hashGuestOrderSessionToken,
-} from "../service"
+import { knex, type Knex } from "@medusajs/framework/mikro-orm/knex"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { disposablePostgresConfig } from "../../stripe-reconciliation/__tests__/postgres-test-guard"
+import { Migration20261026120000 } from "../migrations/Migration20261026120000"
+import { Migration20261027160000 } from "../migrations/Migration20261027160000"
+import { createStore, GuestOrderAccessTokenService, hashGuestOrderAccessToken, hashGuestOrderSessionToken } from "../service"
+const {createFirstGuestAccess}=require("../first-access-prepared.cjs")
+const {postgresFirstAccessStore}=require("../first-access-store.cjs")
 
-// The Medusa integration runner creates a database, applies module migrations,
-// and starts an application in its beforeAll hook.
-jest.setTimeout(60_000)
+// Real SQL/locks/rollback on an identity-checked disposable PostgreSQL only.
+// Native entity tables below are fictional minimal financial fixtures, not a
+// running Medusa/Stripe integration. Never uses .env/DATABASE_URL or main DB.
+const config=disposablePostgresConfig()
+let admin: Knex, db: Knex, owned=false
+let access: GuestOrderAccessTokenService
+let first: (input: {cartId:string;stripeSessionId:string})=>Promise<any>
+const input={cartId:"cart_fixture",stripeSessionId:"cs_fixture"}
+const tables=["order","cart","order_cart","order_payment_collection","cart_payment_collection","payment_collection","payment","capture","refund","reconciliation_checkout_receipt","reconciliation_refund_operation","reconciliation_admin_refund","guest_order_access","guest_order_session"]
+const issue=()=>first(input)
+jest.setTimeout(30000)
+beforeAll(async()=>{
+ admin=knex({client:"pg",connection:{...config,database:"postgres"}})
+ await admin.raw('CREATE DATABASE ??',[config.database]);owned=true
+ db=knex({client:"pg",connection:config,pool:{min:0,max:8}})
+ await db.raw(`
+ CREATE TABLE "order" (id text PRIMARY KEY,status text,customer_id text,currency_code text,deleted_at timestamptz);
+ CREATE TABLE cart (id text PRIMARY KEY,customer_id text,completed_at timestamptz,deleted_at timestamptz);
+ CREATE TABLE order_cart (order_id text,cart_id text,deleted_at timestamptz);
+ CREATE TABLE order_payment_collection (order_id text,payment_collection_id text,deleted_at timestamptz);
+ CREATE TABLE cart_payment_collection (cart_id text,payment_collection_id text,deleted_at timestamptz);
+ CREATE TABLE payment_collection (id text PRIMARY KEY,amount numeric,currency_code text,deleted_at timestamptz);
+ CREATE TABLE payment (id text PRIMARY KEY,payment_collection_id text,payment_session_id text,provider_id text,amount numeric,currency_code text,captured_at timestamptz,canceled_at timestamptz,deleted_at timestamptz,data jsonb);
+ CREATE TABLE capture (id text PRIMARY KEY,payment_id text,amount numeric,deleted_at timestamptz);
+ CREATE TABLE refund (id text,payment_id text,deleted_at timestamptz);
+ CREATE TABLE reconciliation_refund_operation (payment_id text);
+ CREATE TABLE reconciliation_admin_refund (payment_id text);
+ `)
+ await db.raw(readFileSync(join(__dirname,"../../stripe-reconciliation/prepared-migrations/checkout-receipt.sql"),"utf8"))
+ for(const Migration of [Migration20261026120000,Migration20261027160000]){
+  const sql:string[]=[]
+  await Migration.prototype.up.call({addSql:(text:string)=>sql.push(text)} as any)
+  for(const text of sql)await db.raw(text)
+ }
+ access=new GuestOrderAccessTokenService(createStore(db as any))
+ first=createFirstGuestAccess({secret:"fictional-first-access-secret-".repeat(3),store:postgresFirstAccessStore(db)})
+})
+afterAll(async()=>{
+ if(db)await db.destroy()
+ try {if(owned)await admin.raw('DROP DATABASE ??',[config.database])} finally {if(admin)await admin.destroy()}
+})
+beforeEach(async()=>{
+ for(const table of tables)await db(table).delete()
+ await db("order").insert({id:"order_fixture",status:"pending",currency_code:"eur"})
+ await db("cart").insert({id:input.cartId,completed_at:new Date()})
+ await db("order_cart").insert({order_id:"order_fixture",cart_id:input.cartId})
+ await db("order_payment_collection").insert({order_id:"order_fixture",payment_collection_id:"paycol_fixture"})
+ await db("cart_payment_collection").insert({cart_id:input.cartId,payment_collection_id:"paycol_fixture"})
+ await db("payment_collection").insert({id:"paycol_fixture",amount:10,currency_code:"eur"})
+ await db("payment").insert({id:"pay_fixture",payment_collection_id:"paycol_fixture",payment_session_id:"payses_fixture",provider_id:"pp_stripe-checkout_stripe-checkout",amount:10,currency_code:"eur",captured_at:new Date(),data:{id:input.stripeSessionId,session_id:"payses_fixture",cart_id:input.cartId,payment_collection_id:"paycol_fixture",amount_total:1000,expected_total:10,currency:"eur"}})
+ await db("capture").insert({id:"cap_fixture",payment_id:"pay_fixture",amount:10})
+ await db("reconciliation_checkout_receipt").insert({stripe_session_id:input.stripeSessionId,stripe_account_id:"acct_fixture",cart_id:input.cartId,payment_session_id:"payses_fixture",payment_collection_id:"paycol_fixture",amount_minor:1000,currency:"eur",state:"completed",order_id:"order_fixture"})
+})
 
-const databaseName = process.env.MVDW_GUEST_ORDER_ACCESS_TEST_DB
-const missingDatabaseEnvironment = ["DB_HOST", "DB_PORT", "DB_USERNAME", "DB_PASSWORD"]
-  .filter((name) => !process.env[name])
-
-if (!databaseName || !/^mvdw_goa_it_[a-z0-9_]{1,40}$/.test(databaseName)) {
-  throw new Error(
-    "MVDW_GUEST_ORDER_ACCESS_TEST_DB must name a dedicated mvdw_goa_it_* PostgreSQL database."
-  )
-}
-
-if (missingDatabaseEnvironment.length) {
-  throw new Error(
-    `Missing PostgreSQL test environment: ${missingDatabaseEnvironment.join(", ")}.`
-  )
-}
-
-type GuestOrderAccessRow = {
-  order_id: string
-  token_hash: string
-  expires_at: Date
-  revoked_at: Date | null
-}
-
-type GuestOrderSessionRow = {
-  order_id: string
-  access_id: string
-  session_hash: string
-  expires_at: Date
-  revoked_at: Date | null
-}
-
-medusaIntegrationTestRunner({
-  dbName: databaseName,
-  cwd: process.cwd(),
-  hooks: {
-    beforeServerStart: async (container) => {
-      // The test runner treats the Docker hostname "postgres" as remote and
-      // forces SSL. The local PostgreSQL service intentionally does not use SSL.
-      const config = container.resolve(ContainerRegistrationKeys.CONFIG_MODULE) as {
-        projectConfig: {
-          databaseDriverOptions?: Record<string, unknown>
-        }
-      }
-      config.projectConfig.databaseDriverOptions = {
-        ssl: false,
-        sslmode: "disable",
-      }
-    },
-  },
-  testSuite: ({ dbConnection, getContainer }) => {
-    const createCompletedGuestOrder = async () => {
-      const orderService = getContainer().resolve<IOrderModuleService>(Modules.ORDER)
-
-      return orderService.createOrders({
-        currency_code: "eur",
-        email: "guest-order-access-integration@example.test",
-        no_notification: true,
-        status: OrderStatus.COMPLETED,
-      })
-    }
-
-    const getAccessService = () => (
-      getContainer().resolve<GuestOrderAccessModuleService>(GUEST_ORDER_ACCESS_MODULE)
-    )
-
-    const getRows = async (orderId: string): Promise<GuestOrderAccessRow[]> => {
-      const { rows } = await dbConnection.raw(
-        `SELECT order_id, token_hash, expires_at, revoked_at
-         FROM "guest_order_access"
-         WHERE order_id = ? AND deleted_at IS NULL`,
-        [orderId]
-      )
-
-      return rows as GuestOrderAccessRow[]
-    }
-
-    const getSessions = async (orderId: string): Promise<GuestOrderSessionRow[]> => {
-      const { rows } = await dbConnection.raw(
-        `SELECT order_id, access_id, session_hash, expires_at, revoked_at
-         FROM "guest_order_session"
-         WHERE order_id = ? AND deleted_at IS NULL`,
-        [orderId]
-      )
-
-      return rows as GuestOrderSessionRow[]
-    }
-
-    describe("guest-order-access PostgreSQL persistence", () => {
-      it("persists only the SHA-256 hash and verifies the matching token", async () => {
-        const order = await createCompletedGuestOrder()
-        const service = getAccessService()
-        const issued = await service.issueGuestOrderAccess(order.id)
-        const [row] = await getRows(order.id)
-
-        expect(row).toEqual(expect.objectContaining({
-          order_id: order.id,
-          token_hash: hashGuestOrderAccessToken(issued.token),
-          revoked_at: null,
-        }))
-        expect(row).not.toHaveProperty("token")
-        expect(JSON.stringify(row)).not.toContain(issued.token)
-        expect(await service.verifyGuestOrderAccess(order.id, issued.token)).toBe(true)
-        expect(await service.verifyGuestOrderAccess(order.id, "invalid-token")).toBe(false)
-      })
-
-      it("rejects expired and revoked access records", async () => {
-        const order = await createCompletedGuestOrder()
-        const service = getAccessService()
-        const expired = await service.issueGuestOrderAccess(order.id)
-
-        await dbConnection.raw(
-          `UPDATE "guest_order_access"
-           SET expires_at = ?
-           WHERE order_id = ? AND deleted_at IS NULL`,
-          [new Date(Date.now() - 1_000), order.id]
-        )
-        expect(await service.verifyGuestOrderAccess(order.id, expired.token)).toBe(false)
-
-        const renewed = await service.renewGuestOrderAccess(order.id)
-        expect(await service.verifyGuestOrderAccess(order.id, renewed.token)).toBe(true)
-        await service.revokeGuestOrderAccess(order.id)
-        expect(await service.verifyGuestOrderAccess(order.id, renewed.token)).toBe(false)
-      })
-
-      it("persists only a session hash and keeps the session fixed at 24 hours", async () => {
-        const order = await createCompletedGuestOrder()
-        const service = getAccessService()
-        const access = await service.issueGuestOrderAccess(order.id)
-        const session = await service.exchangeGuestOrderAccessForSession(order.id, access.token)
-        const [row] = await getSessions(order.id)
-
-        expect(session).not.toBeNull()
-        expect(row).toEqual(expect.objectContaining({
-          order_id: order.id,
-          session_hash: hashGuestOrderSessionToken(session!.token),
-          revoked_at: null,
-        }))
-        expect(new Date(row.expires_at).getTime()).toBe(session!.expiresAt.getTime())
-        expect(row).not.toHaveProperty("token")
-        expect(JSON.stringify(row)).not.toContain(session!.token)
-        expect(await service.verifyGuestOrderSession(order.id, session!.token)).toBe(true)
-        expect(await service.verifyGuestOrderSession("order_other", session!.token)).toBe(false)
-
-        await dbConnection.raw(
-          `UPDATE "guest_order_session"
-           SET expires_at = ?
-           WHERE order_id = ? AND deleted_at IS NULL`,
-          [new Date(Date.now() - 1_000), order.id]
-        )
-        expect(await service.verifyGuestOrderSession(order.id, session!.token)).toBe(false)
-      })
-
-      it("renews by revoking the prior token and retaining one active record", async () => {
-        const order = await createCompletedGuestOrder()
-        const service = getAccessService()
-        const initial = await service.issueGuestOrderAccess(order.id)
-        const renewed = await service.renewGuestOrderAccess(order.id)
-        const rows = await getRows(order.id)
-
-        expect(rows).toHaveLength(2)
-        expect(rows.filter((row) => row.revoked_at === null)).toHaveLength(1)
-        expect(await service.verifyGuestOrderAccess(order.id, initial.token)).toBe(false)
-        expect(await service.verifyGuestOrderAccess(order.id, renewed.token)).toBe(true)
-      })
-
-      it("serializes two concurrent renewals in PostgreSQL", async () => {
-        const order = await createCompletedGuestOrder()
-        const service = getAccessService()
-        const initial = await service.issueGuestOrderAccess(order.id)
-        const [first, second] = await Promise.all([
-          service.renewGuestOrderAccess(order.id),
-          service.renewGuestOrderAccess(order.id),
-        ])
-        const rows = await getRows(order.id)
-        const activeTokens = await Promise.all([
-          service.verifyGuestOrderAccess(order.id, first.token),
-          service.verifyGuestOrderAccess(order.id, second.token),
-        ])
-
-        expect(rows).toHaveLength(3)
-        expect(rows.filter((row) => row.revoked_at === null)).toHaveLength(1)
-        expect(await service.verifyGuestOrderAccess(order.id, initial.token)).toBe(false)
-        expect(activeTokens.filter(Boolean)).toHaveLength(1)
-      })
-
-      it("invalidates sessions when access is renewed and serializes exchange with renewal", async () => {
-        const order = await createCompletedGuestOrder()
-        const service = getAccessService()
-        const initial = await service.issueGuestOrderAccess(order.id)
-        const session = await service.exchangeGuestOrderAccessForSession(order.id, initial.token)
-
-        await service.renewGuestOrderAccess(order.id)
-        expect(await service.verifyGuestOrderSession(order.id, session!.token)).toBe(false)
-        expect((await getSessions(order.id)).every((row) => row.revoked_at)).toBe(true)
-
-        const active = await service.renewGuestOrderAccess(order.id)
-        const [exchanged] = await Promise.all([
-          service.exchangeGuestOrderAccessForSession(order.id, active.token),
-          service.renewGuestOrderAccess(order.id),
-        ])
-        if (exchanged) {
-          expect(await service.verifyGuestOrderSession(order.id, exchanged.token)).toBe(false)
-        }
-      })
-
-      it("refuses a non-completed Order and an Order with customer_id", async () => {
-        const orderService = getContainer().resolve<IOrderModuleService>(Modules.ORDER)
-        const service = getAccessService()
-        const pending = await orderService.createOrders({
-          currency_code: "eur",
-          no_notification: true,
-          status: OrderStatus.PENDING,
-        })
-        const customerOrder = await orderService.createOrders({
-          currency_code: "eur",
-          customer_id: "cus_guest_order_access_integration",
-          no_notification: true,
-          status: OrderStatus.COMPLETED,
-        })
-
-        await expect(service.issueGuestOrderAccess(pending.id))
-          .rejects.toBeInstanceOf(GuestOrderAccessUnavailableError)
-        await expect(service.issueGuestOrderAccess(customerOrder.id))
-          .rejects.toBeInstanceOf(GuestOrderAccessUnavailableError)
-        expect(await getRows(pending.id)).toHaveLength(0)
-        expect(await getRows(customerOrder.id)).toHaveLength(0)
-
-        const manuallySeededToken = generateGuestOrderAccessToken()
-        await dbConnection.raw(
-          `INSERT INTO "guest_order_access" (id, order_id, token_hash, expires_at, created_at, updated_at)
-           VALUES (?, ?, ?, ?, now(), now())`,
-          [
-            "goa_seeded_customer_order",
-            customerOrder.id,
-            hashGuestOrderAccessToken(manuallySeededToken),
-            new Date(Date.now() + 60_000),
-          ]
-        )
-        await expect(service.exchangeGuestOrderAccessForSession(
-          customerOrder.id,
-          manuallySeededToken
-        )).resolves.toBeNull()
-        expect(await getSessions(customerOrder.id)).toHaveLength(0)
-      })
-    })
-  },
+describe("first access PostgreSQL transaction and financial eligibility",()=>{
+ test("concurrent first returns and response recovery keep one hash, 90 days, and existing sessions",async()=>{
+  const [a,b]=await Promise.all([issue(),issue()]);expect(a).toEqual(b)
+  expect(await db("guest_order_access")).toHaveLength(1)
+  const row=await db("guest_order_access").first();expect(row.token_hash).toBe(hashGuestOrderAccessToken(a.token))
+  expect(JSON.stringify(row)).not.toContain(a.token)
+  expect(+a.expiresAt-Date.now()).toBeGreaterThan(89*86400000)
+  const session=await access.exchange(a.orderId,a.token);expect(session).not.toBeNull()
+  expect((await db("guest_order_session").first()).session_hash).toBe(hashGuestOrderSessionToken(session!.token))
+  expect(+session!.expiresAt-Date.now()).toBeGreaterThan(23*3600000)
+  expect((await issue()).token).toBe(a.token)
+  expect(await access.verifySession(a.orderId,session!.token)).toBe(true)
+ })
+ test.each([
+  ['unpaid completed order',async()=>{await db("order").update({status:"completed"});await db("capture").delete()}],
+  ['wrong session',async()=>{await db("reconciliation_checkout_receipt").update({stripe_session_id:"cs_other"})}],
+  ['wrong cart',async()=>{await db("order_cart").update({cart_id:"cart_other"})}],
+  ['wrong amount',async()=>{await db("reconciliation_checkout_receipt").update({amount_minor:1001})}],
+  ['wrong currency',async()=>{await db("reconciliation_checkout_receipt").update({currency:"usd"})}],
+  ['unfinalized receipt',async()=>{await db("reconciliation_checkout_receipt").update({state:"pending"})}],
+  ['Customer order',async()=>{await db("order").update({customer_id:"cus_fixture"})}],
+  ['Customer cart',async()=>{await db("cart").update({customer_id:"cus_fixture"})}],
+  ['deleted association',async()=>{await db("order_payment_collection").update({deleted_at:new Date()})}],
+  ['canceled payment',async()=>{await db("payment").update({canceled_at:new Date()})}],
+  ['refund',async()=>{await db("refund").insert({id:"ref_fixture",payment_id:"pay_fixture"})}],
+  ['uncertain refund',async()=>{await db("reconciliation_refund_operation").insert({payment_id:"pay_fixture"})}],
+  ['Admin refund',async()=>{await db("reconciliation_admin_refund").insert({payment_id:"pay_fixture"})}],
+  ['ambiguous order',async()=>{await db("order_cart").insert({order_id:"order_other",cart_id:input.cartId})}],
+ ] as Array<[string,()=>Promise<void>]>)('refuses %s without issuance',async(_name,mutate)=>{
+  await mutate();expect(await issue()).toBeNull();expect(await db("guest_order_access")).toHaveLength(0)
+ })
+ test.each(["revoked_at","deleted_at","expires_at"])("history including %s cannot be resurrected",async column=>{
+  await issue();await db("guest_order_access").update({[column]:new Date(Date.now()-1000)})
+  expect(await issue()).toBeNull();expect(await db("guest_order_access")).toHaveLength(1)
+ })
+ test("failed insert rolls back and releases locks for a later recovery",async()=>{
+  const wrapped=postgresFirstAccessStore(db)
+  const failing=createFirstGuestAccess({secret:"fictional-first-access-secret-".repeat(3),store:{withCorrelatedOrderLock:(c:string,s:string,fn:any)=>wrapped.withCorrelatedOrderLock(c,s,(tx:any,o:string)=>fn({...tx,createAccess:async(record:any)=>{await tx.createAccess(record);throw Error("fictional interruption")}},o))}})
+  await expect(failing(input)).rejects.toThrow("fictional interruption")
+  expect(await db("guest_order_access")).toHaveLength(0);expect(await issue()).not.toBeNull()
+ })
+ test("explicit renewal/revocation retain their protections and first return never overwrites them",async()=>{
+  const a=await issue(),session=await access.exchange(a.orderId,a.token)
+  const b=await access.renew(a.orderId)
+  expect(await issue()).toBeNull();expect(await access.verify(a.orderId,a.token)).toBe(false)
+  expect(await access.verifySession(a.orderId,session!.token)).toBe(false)
+  expect(await access.verify(a.orderId,b.token)).toBe(true)
+  await access.revoke(a.orderId);expect(await access.exchange(a.orderId,b.token)).toBeNull()
+ })
+ test("expired sessions and access hashes are refused",async()=>{
+  const a=await issue(),session=await access.exchange(a.orderId,a.token)
+  expect(await access.verifySession("order_other",session!.token)).toBe(false)
+  await db("guest_order_session").update({expires_at:new Date(Date.now()-1000)})
+  expect(await access.verifySession(a.orderId,session!.token)).toBe(false)
+  await db("guest_order_access").update({expires_at:new Date(Date.now()-1000)})
+  expect(await access.verify(a.orderId,a.token)).toBe(false)
+ })
+ test("concurrent renewal and first return preserve the last explicit access",async()=>{
+  const a=await issue()
+  const [,renewed]=await Promise.all([issue(),access.renew(a.orderId)])
+  expect(await issue()).toBeNull();expect(await access.verify(a.orderId,renewed.token)).toBe(true)
+ })
+ test("two concurrent renewals retain exactly one active token",async()=>{
+  const a=await issue(),tokens=await Promise.all([access.renew(a.orderId),access.renew(a.orderId)])
+  const valid=await Promise.all(tokens.map(value=>access.verify(a.orderId,value.token)))
+  expect(valid.filter(Boolean)).toHaveLength(1)
+  expect(await db("guest_order_access").whereNull("revoked_at")).toHaveLength(1)
+ })
+ test("an exchange concurrent with renewal cannot leave an old session valid",async()=>{
+  const a=await issue()
+  const [session]=await Promise.all([access.exchange(a.orderId,a.token),access.renew(a.orderId)])
+  if(session)expect(await access.verifySession(a.orderId,session.token)).toBe(false)
+ })
 })

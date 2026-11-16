@@ -1,4 +1,8 @@
-param([switch]$CompensationOnly, [switch]$RecoveryOnly, [switch]$CollectionOnly)
+param([switch]$CompensationOnly, [switch]$RecoveryOnly, [switch]$CollectionOnly, [switch]$GuestOnly, [switch]$GuestAccessOnly, [switch]$GuestViewOnly, [switch]$GuestStockOnly, [switch]$GuestLimitsOnly, [switch]$GuestExchangeOnly, [switch]$GuestChannelOnly)
+if ($GuestChannelOnly) { $GuestLimitsOnly = $true }
+if ($GuestExchangeOnly) { $GuestAccessOnly = $true }
+if ($GuestViewOnly) { $GuestAccessOnly = $true }
+if ($GuestStockOnly) { $GuestOnly = $true }
 # Local isolated Medusa validation. No application .env or Compose invocation.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -26,4 +30,4 @@ if ((Get-FileHash -LiteralPath $lab -Algorithm SHA256).Hash -cne $captureHash -o
     throw 'Prepared capture differs from the validated laboratory candidate.'
 }
 Write-Output 'OFFLINE_ARTIFACT_INTEGRITY=SUCCESS'
-& (Join-Path $PSScriptRoot 'validate-workflow-index.ps1') -MedusaIsolated -CompensationOnly:$CompensationOnly -RecoveryOnly:$RecoveryOnly -CollectionOnly:$CollectionOnly
+& (Join-Path $PSScriptRoot 'validate-workflow-index.ps1') -MedusaIsolated -CompensationOnly:$CompensationOnly -RecoveryOnly:$RecoveryOnly -CollectionOnly:$CollectionOnly -GuestOnly:$GuestOnly -GuestAccessOnly:$GuestAccessOnly -GuestViewOnly:$GuestViewOnly -GuestStockOnly:$GuestStockOnly -GuestLimitsOnly:$GuestLimitsOnly -GuestExchangeOnly:$GuestExchangeOnly -GuestChannelOnly:$GuestChannelOnly

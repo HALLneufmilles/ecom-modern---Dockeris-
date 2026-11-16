@@ -1,6 +1,8 @@
-import { Modules } from "@medusajs/framework/utils"
+import { getOrderDetailWorkflow } from "@medusajs/medusa/core-flows"
 import { GUEST_ORDER_ACCESS_MODULE } from "../../modules/guest-order-access"
 import { retrieveGuestOrderForAccessToken } from "../guest-order-access"
+
+jest.mock("@medusajs/medusa/core-flows", () => ({ getOrderDetailWorkflow: jest.fn() }))
 
 const createContainer = ({
   accessGranted = true,
@@ -30,10 +32,11 @@ const createContainer = ({
   order?: Record<string, unknown>
 } = {}) => {
   const verifyGuestOrderAccess = jest.fn().mockResolvedValue(accessGranted)
-  const retrieveOrder = jest.fn().mockResolvedValue(order)
+  const verifyGuestOrderSession = jest.fn().mockResolvedValue(accessGranted)
+  const retrieveOrder = jest.fn().mockResolvedValue({ result: order })
+  ;(getOrderDetailWorkflow as jest.Mock).mockReturnValue({ run: retrieveOrder })
   const resolve = jest.fn((key: string) => {
-    if (key === GUEST_ORDER_ACCESS_MODULE) return { verifyGuestOrderAccess }
-    if (key === Modules.ORDER) return { retrieveOrder }
+    if (key === GUEST_ORDER_ACCESS_MODULE) return { verifyGuestOrderAccess, verifyGuestOrderSession }
     throw new Error(`Unexpected dependency: ${key}`)
   })
 
@@ -41,10 +44,17 @@ const createContainer = ({
     container: { resolve } as any,
     retrieveOrder,
     verifyGuestOrderAccess,
+    verifyGuestOrderSession,
   }
 }
 
 describe("guest Order access preparation", () => {
+  it("rechecks session authorization after fetching the Order", async () => {
+    const { container, verifyGuestOrderSession } = createContainer()
+    verifyGuestOrderSession.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    await expect(retrieveGuestOrderForAccessToken(container, "order_guest", "session", true)).resolves.toBeNull()
+    expect(verifyGuestOrderSession).toHaveBeenCalledTimes(2)
+  })
   it("returns only the safe guest Order projection after token verification", async () => {
     const { container, retrieveOrder, verifyGuestOrderAccess } = createContainer()
 
@@ -55,9 +65,7 @@ describe("guest Order access preparation", () => {
     )
 
     expect(verifyGuestOrderAccess).toHaveBeenCalledWith("order_guest", "valid-order-access-token")
-    expect(retrieveOrder).toHaveBeenCalledWith("order_guest", expect.objectContaining({
-      relations: ["items"],
-    }))
+    expect(retrieveOrder).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ order_id: "order_guest" }) }))
     expect(result).toEqual({
       id: "order_guest",
       display_id: 42,
@@ -107,10 +115,10 @@ describe("guest Order access preparation", () => {
     }
   })
 
-  it("keeps Customer and non-completed Orders closed even if token verification is mocked as successful", async () => {
+  it("keeps Customer and cancelled Orders closed even if token verification is mocked as successful", async () => {
     for (const order of [
       { id: "order_customer", status: "completed", customer_id: "cus_customer" },
-      { id: "order_pending", status: "pending", customer_id: null },
+      { id: "order_cancelled", status: "canceled", customer_id: null },
     ]) {
       const { container } = createContainer({ order })
 

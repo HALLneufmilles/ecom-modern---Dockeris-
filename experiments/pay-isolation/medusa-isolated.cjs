@@ -30,8 +30,11 @@ function verify(c,t,image,id) {
   assert.deepEqual(c.Config.Cmd,['-i','PATH=/usr/local/bin:/usr/bin:/bin','node','-e','setInterval(()=>{},1000)']);
 }
 async function main(t) {
-  const targeted=!!(t.compensationOnly || t.recoveryOnly || t.collectionOnly);
-  assert.ok([t.compensationOnly,t.recoveryOnly,t.collectionOnly].filter(Boolean).length<=1);
+  const targeted=!!(t.compensationOnly || t.recoveryOnly || t.collectionOnly || t.guestOnly || t.guestAccessOnly || t.limitsOnly);
+  assert.ok([t.compensationOnly,t.recoveryOnly,t.collectionOnly,t.guestOnly,t.guestAccessOnly,t.limitsOnly].filter(Boolean).length<=1);
+  assert.ok(!t.guestViewOnly || t.guestAccessOnly);
+  assert.ok(!t.guestExchangeOnly || (t.guestAccessOnly && !t.guestViewOnly));
+  assert.ok(!t.guestStockOnly || t.guestOnly);
   checkpoint('dependency-image');
   const clean={}; for(const k of ['PATH','Path','SystemRoot','WINDIR','USERPROFILE','APPDATA','LOCALAPPDATA','TEMP','TMP']) if(process.env[k])clean[k]=process.env[k];
   function d(a,input,timeout=60000) {
@@ -118,7 +121,9 @@ async function main(t) {
     for(const file of ['checkout-protection','checkout-confirmation','protected-checkout',
       'checkout-entry-guards','checkout-recovery','correlate-session','classify-session','medusa-reader','stripe-reader','payment-attempt','compensated-event']) {
       exec(`const fs=require('fs'),path=require('path');const target=${JSON.stringify('/lab/app/modules/stripe-reconciliation/'+file+'.js')};fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,require('/lab/node_modules/@swc/core').transformSync(fs.readFileSync(0,'utf8'),{jsc:{parser:{syntax:'typescript'},target:'es2021'},module:{type:'commonjs'}}).code)`,
-        fs.readFileSync(path.join(backend,'modules/stripe-reconciliation/'+file+'.ts')));
+        (t.guestOnly || t.guestAccessOnly) && file==='protected-checkout'
+          ? require('./guest-checkout-candidate.cjs').guestCandidate(fs.readFileSync(path.join(backend,'modules/stripe-reconciliation/'+file+'.ts'),'utf8'))
+          : fs.readFileSync(path.join(backend,'modules/stripe-reconciliation/'+file+'.ts')));
     }
     for(const [file,target] of [['refund-recovery','refund-recovery.cjs'],['cart-lock','cart-lock.js'],
       ['cart-compensation','cart-compensation.js'],['complete-cart','complete-cart.js']]) {
@@ -142,6 +147,41 @@ async function main(t) {
     assert.equal(runtime('barrier'),'NETWORK_BARRIER=SUCCESS');
     console.log('NETWORK_BARRIER=SUCCESS');
     assert.equal(exec("const fs=require('fs'),c=require('crypto');console.log(c.createHash('sha256').update(fs.readFileSync('/lab/dependency-package-lock.json')).digest('hex'))"),lockHash);
+    if(t.limitsOnly) {
+      checkpoint('guest-limits');
+      admin=openSession(t);
+      assert.equal(await admin.query('SELECT current_database();'),t.db);
+      const password=crypto.randomBytes(32).toString('hex'),pepper=crypto.randomBytes(32).toString('hex');
+      const limits=require('./guest-exchange-limits.cjs');
+      await admin.query(`CREATE ROLE mvdw_capture_app LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '${password}';
+        GRANT CONNECT ON DATABASE "${t.db}" TO mvdw_capture_app; ${limits.schema}
+        GRANT USAGE ON SCHEMA public TO mvdw_capture_app;
+        GRANT SELECT,INSERT,UPDATE ON public.a2_guest_exchange_limit TO mvdw_capture_app;`);
+      if(t.channelOnly) {
+        await admin.query(fs.readFileSync(path.join(backend,'modules/stripe-reconciliation/prepared-migrations/guest-internal-replay.sql'),'utf8')+' GRANT INSERT ON public.a2_guest_internal_nonce TO mvdw_capture_app; GRANT SELECT (nonce_hash) ON public.a2_guest_internal_nonce TO mvdw_capture_app;');
+        const files={
+          'guest-exchange-limits.cjs':path.join(backend,'modules/guest-order-access/exchange-limits.cjs'),
+          'internal-auth.cjs':path.join(backend,'modules/guest-order-access/internal-auth.cjs'),
+          'guest-internal-auth.cjs':path.join(backend,'modules/guest-order-access/internal-auth.cjs'),
+          'internal-bridge.cjs':path.join(backend,'modules/guest-order-access/internal-bridge.cjs'),
+          'guest-internal-client.cjs':path.resolve(__dirname,'../../guest-internal-client.cjs'),
+          'guest-channel-runtime.cjs':path.join(__dirname,'guest-channel-runtime.cjs'),
+        };
+        for(const [file,source] of Object.entries(files))exec(`require('fs').writeFileSync(${JSON.stringify('/lab/app/'+file)},require('fs').readFileSync(0))`,fs.readFileSync(source));
+        const secret=crypto.randomBytes(32).toString('hex');
+        const result=d(['exec','-i',id,'/usr/bin/env','-i','PATH=/usr/local/bin:/usr/bin:/bin','HOME=/tmp','NODE_ENV=production','node','/lab/app/guest-channel-runtime.cjs'],JSON.stringify({db:t.db,password,pepper,secret}),60000);
+        assert.ok(result.includes('GUEST_CHANNEL_POSTGRES=SUCCESS'));
+        console.log('GUEST_CHANNEL_POSTGRES=SUCCESS');return;
+      }
+      for(const file of ['guest-exchange-limits.cjs','guest-limits-runtime.cjs']) {
+        exec(`require('fs').writeFileSync(${JSON.stringify('/lab/app/'+file)},require('fs').readFileSync(0))`,fs.readFileSync(file==='guest-exchange-limits.cjs'?path.join(backend,'modules/guest-order-access/exchange-limits.cjs'):path.join(__dirname,file)));
+      }
+      const runLimits=phase=>d(['exec','-i',id,'/usr/bin/env','-i','PATH=/usr/local/bin:/usr/bin:/bin','HOME=/tmp','NODE_ENV=production','node','/lab/app/guest-limits-runtime.cjs'],JSON.stringify({db:t.db,password,pepper,phase}),60000);
+      assert.ok(runLimits('initial').includes('GUEST_LIMITS_CONCURRENCY_AND_NAT=SUCCESS'));
+      console.log('GUEST_LIMITS_CONCURRENCY_AND_NAT=SUCCESS');
+      assert.ok(runLimits('restart').includes('GUEST_LIMITS_RESTART_EXPIRY_AND_FAIL_CLOSED=SUCCESS'));
+      console.log('GUEST_LIMITS_RESTART_EXPIRY_AND_FAIL_CLOSED=SUCCESS');return;
+    }
     checkpoint('role-laboratory');
     admin=openSession(t);
     assert.equal(await admin.query('SELECT current_database();'),t.db);
@@ -207,6 +247,50 @@ async function main(t) {
       GRANT SELECT,INSERT,UPDATE,DELETE ON a2_stripe_session,a2_stripe_refund,a2_operational_fixture TO mvdw_capture_app;
       INSERT INTO payment_provider(id,is_enabled) VALUES ('pp_stripe-checkout_stripe-checkout',true) ON CONFLICT DO NOTHING;`);
     checkpoint('pay-checkout-operational');
+    if(t.guestStockOnly) {
+      exec("require('fs').writeFileSync('/lab/app/pay-guest-stock.cjs',require('fs').readFileSync(0))",fs.readFileSync(path.join(__dirname,'pay-guest-stock.cjs')));
+      const guard=require('./guest-stock-guard.cjs').stockGuard(fs.readFileSync(path.resolve(__dirname,'../../server.js'),'utf8'));
+      exec("require('fs').writeFileSync('/lab/app/stock-entry-guard.txt',require('fs').readFileSync(0))",guard);
+      assert.ok(runtime('workflow-operational-success',JSON.stringify({db:t.db,password,guest:true,guestStock:true})).includes('PAY_GUEST_STOCK_AND_RESERVATION=SUCCESS'));
+      console.log('PAY_GUEST_STOCK_AND_RESERVATION=SUCCESS');return;
+    }
+    if(t.guestAccessOnly) {
+      const accessRoot=path.join(backend,'modules/guest-order-access');
+      for(const file of ['service','models/guest-order-access','models/guest-order-session']) {
+        const source=fs.readFileSync(path.join(accessRoot,file+'.ts'),'utf8');
+        const candidate=file==='service'?require('./guest-access-candidate.cjs').accessCandidate(source):source;
+        exec(`const fs=require('fs'),path=require('path');const target=${JSON.stringify('/lab/app/guest-access/'+file+'.js')};fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,require('/lab/node_modules/@swc/core').transformSync(fs.readFileSync(0,'utf8'),{jsc:{parser:{syntax:'typescript'},target:'es2021'},module:{type:'commonjs'}}).code)`,candidate);
+      }
+      for(const file of ['financial-proof','first-access-prepared','first-access-store']) {
+        exec(`require('fs').writeFileSync(${JSON.stringify('/lab/app/guest-access/'+file+'.cjs')},require('fs').readFileSync(0))`,fs.readFileSync(path.join(backend,'modules/guest-order-access/'+file+'.cjs')));
+      }
+      exec("require('fs').writeFileSync('/lab/app/pay-guest-access.cjs',require('fs').readFileSync(0))",fs.readFileSync(path.join(__dirname,'pay-guest-access.cjs')));
+      let guestPepper;
+      if(t.guestExchangeOnly) {
+        guestPepper=crypto.randomBytes(32).toString('hex');
+        await admin.query(require('./guest-exchange-limits.cjs').schema+' GRANT SELECT,INSERT,UPDATE ON public.a2_guest_exchange_limit TO mvdw_capture_app;');
+        for(const file of ['guest-exchange-limits.cjs','guest-exchange-candidate.cjs','guest-exchange-http-candidate.cjs','guest-view-http-candidate.cjs','guest-fragment-candidate.cjs','pay-guest-exchange.cjs']) {
+          exec(`require('fs').writeFileSync(${JSON.stringify('/lab/app/'+file)},require('fs').readFileSync(0))`,fs.readFileSync(file==='guest-exchange-limits.cjs'?path.join(backend,'modules/guest-order-access/exchange-limits.cjs'):path.join(__dirname,file)));
+        }
+      }
+      if(t.guestViewOnly || t.guestExchangeOnly) {
+        const view=require('./guest-view-candidate.cjs').viewCandidate(fs.readFileSync(path.join(backend,'api/guest-order-access.ts'),'utf8'));
+        exec("const fs=require('fs');fs.writeFileSync('/lab/app/guest-view.js',require('/lab/node_modules/@swc/core').transformSync(fs.readFileSync(0,'utf8'),{jsc:{parser:{syntax:'typescript'},target:'es2021'},module:{type:'commonjs'}}).code)",view);
+        exec("require('fs').writeFileSync('/lab/app/pay-guest-view.cjs',require('fs').readFileSync(0))",fs.readFileSync(path.join(__dirname,'pay-guest-view.cjs')));
+      }
+      const marker=t.guestExchangeOnly?'PAY_GUEST_HTTP_COOKIE_VIEW=SUCCESS':t.guestViewOnly?'PAY_GUEST_INTERNAL_VIEW=SUCCESS':'PAY_GUEST_ACCESS_ELIGIBILITY=SUCCESS';
+      assert.ok(runtime('workflow-operational-success',JSON.stringify({db:t.db,password,guest:true,guestAccess:true,guestView:!!t.guestViewOnly,guestExchange:!!t.guestExchangeOnly,pepper:guestPepper})).includes(marker));
+      console.log(marker);return;
+    }
+    if(t.guestOnly) {
+      assert.ok(runtime('workflow-operational-success',JSON.stringify({db:t.db,password,guest:true})).includes('PAY_CHECKOUT_OPERATIONAL_SUCCESS=SUCCESS'));
+      console.log('PAY_GUEST_ORDER_AND_UNIQUENESS=SUCCESS');
+      await admin.query("ALTER TABLE reconciliation_capture.event ADD CONSTRAINT a2_block_guest_order CHECK (entity <> 'order') NOT VALID;");
+      assert.ok(runtime('workflow-operational-fail',JSON.stringify({db:t.db,password,guest:true,compensationDiagnostic:true})).includes('PAY_CHECKOUT_OPERATIONAL_FAILURE_PERSISTED=SUCCESS'));
+      await admin.query('ALTER TABLE reconciliation_capture.event DROP CONSTRAINT a2_block_guest_order;');
+      assert.ok(runtime('workflow-operational-resume',JSON.stringify({db:t.db,password,guest:true,compensationDiagnostic:true})).includes('PAY_CHECKOUT_OPERATIONAL_RECOVERY=SUCCESS'));
+      console.log('PAY_GUEST_COMPENSATION_RECOVERY=SUCCESS');return;
+    }
     if(t.collectionOnly) {
       await admin.query("ALTER TABLE reconciliation_capture.event ADD CONSTRAINT a2_block_collection_order CHECK (entity <> 'order') NOT VALID;");
       assert.ok(runtime('workflow-collection-fail',JSON.stringify({db:t.db,password})).includes('PAY_COLLECTION_COMPENSATED_FIXTURE=SUCCESS'));

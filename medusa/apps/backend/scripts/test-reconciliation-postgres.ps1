@@ -1,7 +1,7 @@
-param([switch]$PaymentTrackingRegression, [switch]$OrchestrationIntegration)
+param([switch]$PaymentTrackingRegression, [switch]$OrchestrationIntegration, [switch]$FirstGuestAccessIntegration)
 
 $ErrorActionPreference = 'Stop'
-if ($PaymentTrackingRegression -and $OrchestrationIntegration) { throw 'Select only one PostgreSQL test mode.' }
+if (@($PaymentTrackingRegression, $OrchestrationIntegration, $FirstGuestAccessIntegration).Where({ $_ }).Count -gt 1) { throw 'Select only one PostgreSQL test mode.' }
 # Run manually from VS Code. Never targets Docker Compose or its PostgreSQL.
 $taskPort = 55439
 $taskSuffix = [Guid]::NewGuid().ToString('N').Substring(0, 8)
@@ -50,7 +50,9 @@ try {
     $env:TEST_TYPE = 'integration:modules'
     Push-Location (Join-Path $PSScriptRoot '..')
     $taskLocationPushed = $true
-    if ($PaymentTrackingRegression) {
+    if ($FirstGuestAccessIntegration) {
+        & $taskNode --experimental-vm-modules ../../node_modules/jest/bin/jest.js --runInBand --runTestsByPath src/modules/guest-order-access/__tests__/guest-order-access.postgres.integration.spec.ts
+    } elseif ($PaymentTrackingRegression) {
         # One existing scenario impacted by Medusa module registration. Run it
         # separately, still exclusively on this new disposable container.
         $env:MVDW_PAYMENT_TRACKING_TEST_DB = "mvdw_pay_it_$taskSuffix"
