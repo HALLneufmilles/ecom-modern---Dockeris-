@@ -11,14 +11,14 @@ $temp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $name='a2-source-test-'+[Guid]::NewGuid().ToString('N')
 $root=Join-Path $temp $name
 try {
-    foreach ($file in @('route.ts','nested/service.ts','.env','.env.local','fixture.key','image.png','route.spec.ts','service-account.json',
+    foreach ($file in @('route.ts','nested/service.ts','nested/runtime.cjs','runtime.test.cjs','.env','.env.local','fixture.key','image.png','route.spec.ts','service-account.json',
         'node_modules/dependency.js','nested/node_modules/dependency.js','__tests__/fixture.ts','.medusa/generated.js','.git/config.json')) {
         $target=Join-Path $root $file
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
         [IO.File]::WriteAllText($target,'fiction')
     }
     $selected=@(Get-A2SourceFiles $root | Sort-Object)
-    $expected=@((Join-Path $root 'nested/service.ts'),(Join-Path $root 'route.ts') | Sort-Object)
+    $expected=@((Join-Path $root 'nested/runtime.cjs'),(Join-Path $root 'nested/service.ts'),(Join-Path $root 'route.ts') | Sort-Object)
     if (($selected -join "`n") -cne ($expected -join "`n")) { throw 'Unexpected source selection.' }
     Write-Output 'A2_NATIVE_SOURCE_INVENTORY=SUCCESS'
 } finally {

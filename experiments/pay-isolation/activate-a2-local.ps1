@@ -1,3 +1,4 @@
+param([switch]$GuestStep5)
 # Local activation only; no migrations, npm installation, pull or financial call.
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -13,13 +14,14 @@ function Get-A2SourceFiles([string]$Root) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Source links forbidden.' }
             if ($item.PSIsContainer) { $pending.Push($item.FullName); continue }
             if ($item.Name -match '\.(spec|test)\.' -or
-                $item.Extension -notin @('.ts','.tsx','.js','.jsx','.json','.sql','.css','.scss','.svg')) { continue }
+                $item.Extension -notin @('.ts','.tsx','.js','.cjs','.jsx','.json','.sql','.css','.scss','.svg')) { continue }
             $item.FullName
         }
     }
 }
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if ([IO.Path]::GetFullPath((Get-Location).Path) -cne $repo) { throw 'Run from repository root.' }
+if ($GuestStep5) { . (Join-Path $PSScriptRoot 'guest-local-operations.ps1') }
 function D([string[]]$Arguments,[string]$InputText='') {
     $previous=$ErrorActionPreference
     try {
@@ -32,6 +34,7 @@ function D([string[]]$Arguments,[string]$InputText='') {
         $script:lastDiagnostic=''
         foreach ($line in $output) {
             if ($line.ToString() -match '^A2_ACTIVATION_CHECK=FAILED stage=[a-z-]+ code=[A-Z0-9_]+$') { $script:lastDiagnostic=$line.ToString() }
+            if ($line.ToString() -match '^GUEST_STEP_5_CHECK=FAILED mode=(backend|express) stage=[a-z-]+$') { $script:lastDiagnostic=$line.ToString() }
         }
         throw "A2 activation stopped at $script:phase (Docker exit $exit). $script:lastDiagnostic No migration was run. Do not repeat blindly."
     }
@@ -67,14 +70,17 @@ if (-not (Get-Acl -LiteralPath $folder).AreAccessRulesProtected) { throw 'Creden
 $lines=[IO.File]::ReadAllLines($credentials)
 if ($lines.Count -ne 2 -or $lines[0] -cnotmatch '^A2_DATABASE_URL=(postgresql://mvdw_capture_app:[a-f0-9]{64}@postgres:5432/medusa)$') { throw 'Unexpected credentials.' }
 $appUrl=$Matches[1]
+if ($GuestStep5) { Initialize-GuestStep5 }
 $phase='restricted-role-preflight'
 $checkSource=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'activate-a2-check.cjs'))
 # Single-quoted JavaScript literals preserve Windows PowerShell 5 native argv.
 $bootstrap='const fs=require(''node:fs''),Module=require(''node:module'');const p=JSON.parse(fs.readFileSync(0,''utf8''));const m=new Module(''/medusa/a2-activation-check.cjs'');m.paths=Module._nodeModulePaths(''/medusa'');m._compile(p.source,''/medusa/a2-activation-check.cjs'');m.exports.check(p).catch(()=>{process.exitCode=1});'
-$payload=@{source=$checkSource;preflight=$true;databaseUrl=$appUrl}|ConvertTo-Json -Compress
-$preflight=D ($docker+@('exec','-i','-w','/medusa',$old.Id,'node','-e',$bootstrap)) $payload
-if (-not $preflight.Contains('A2_ACTIVATION_PREFLIGHT=SUCCESS')) { throw 'Activation preflight marker missing.' }
-Write-Output 'A2_ACTIVATION_PREFLIGHT=SUCCESS'
+if (-not $GuestStep5) {
+    $payload=@{source=$checkSource;preflight=$true;databaseUrl=$appUrl}|ConvertTo-Json -Compress
+    $preflight=D ($docker+@('exec','-i','-w','/medusa',$old.Id,'node','-e',$bootstrap)) $payload
+    if (-not $preflight.Contains('A2_ACTIVATION_PREFLIGHT=SUCCESS')) { throw 'Activation preflight marker missing.' }
+    Write-Output 'A2_ACTIVATION_PREFLIGHT=SUCCESS'
+}
 $phase='offline-image'
 $base=D ($docker+@('image','inspect','ecom-modern-dockerise-medusa:latest','--format','{{json .}}')) | ConvertFrom-Json
 if ($base.Os -cne 'linux') { throw 'Verified local Linux image required.' }
@@ -131,6 +137,9 @@ COPY backend/ /medusa/apps/backend/
         $compose+=@('--env-file',$signingFile)
     }
     $compose+=@('-f',(Join-Path $repo 'compose.yaml'),'-f',(Join-Path $repo 'compose.a2-local.yaml'))
+    if ($GuestStep5) {
+        $compose+=@('--env-file',$guestFile,'-f',(Join-Path $repo 'compose.guest-local.yaml'))
+    }
     D ($compose+@('config','--quiet')) | Out-Null
     $resolvedConfig=D ($compose+@('config','--format','json')) | ConvertFrom-Json
     $service=$resolvedConfig.services.medusa
@@ -139,6 +148,11 @@ COPY backend/ /medusa/apps/backend/
         $service.environment.STRIPE_API_KEY -cnotmatch '^(sk|rk)_test_' -or
         $service.environment.STRIPE_WEBHOOK_SECRET -cnotmatch '^whsec_' -or
         $service.image -cne 'mvdw-a2-medusa:local') { throw 'Resolved Compose activation configuration refused.' }
+    if ($GuestStep5) {
+        Test-GuestCompose
+        Invoke-GuestStep5
+        return
+    }
     $phase='backend-recreation'
     D ($compose+@('up','-d','--no-deps','--no-build','--pull','never','medusa')) | Out-Null
     function Wait-Backend {

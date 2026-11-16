@@ -1,4 +1,4 @@
-# INFRASTRUCTURE MEDUSA + STOREFRONT — v11
+# INFRASTRUCTURE MEDUSA + STOREFRONT — v12
 
 ## Table des matières
 
@@ -40,11 +40,13 @@
     - [15.14.9 Ce que le laboratoire A2 valide désormais, et ce qu’il ne valide pas encore](#15149-ce-que-le-laboratoire-a2-valide-désormais-et-ce-quil-ne-valide-pas-encore)
     - [15.14.10 État A2 du 15/11/2026 : validation et activation locale](#151410-état-a2-du-15112026--validation-et-activation-locale)
     - [15.14.11 État A2 du 16/11/2026 : intégration invitée préparée et validations ciblées](#151411-état-a2-du-16112026--intégration-invitée-préparée-et-validations-ciblées)
+    - [15.14.12 Étape 5 A2 du 16/11/2026 : mise en service technique locale et validations](#151412-étape-5-a2-du-16112026--mise-en-service-technique-locale-et-validations)
 16. [Paiement Stripe, webhook et création d’Order Medusa](#16-paiement-stripe-webhook-et-création-dorder-medusa)
     - [16.14 Statut du paiement invité dans la phase A](#1614-statut-du-paiement-invité-dans-la-phase-a)
     - [16.15 Accès aux Orders invitées : jetons et sessions internes](#1615-accès-aux-orders-invitées--jetons-et-sessions-internes)
     - [16.16 État du parcours Stripe Checkout A2 au 15/11/2026](#1616-état-du-parcours-stripe-checkout-a2-au-15112026)
     - [16.17 Préparation du paiement invité au 16/11/2026 : raccordements, sécurité et limites](#1617-préparation-du-paiement-invité-au-16112026--raccordements-sécurité-et-limites)
+    - [16.18 Mise en service technique locale A2 au 16/11/2026 : configuration, protections et limites](#1618-mise-en-service-technique-locale-a2-au-16112026--configuration-protections-et-limites)
 17. [Sources techniques principales](#17-sources-techniques-principales)
 
 ---
@@ -53,6 +55,7 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v12 | 16/11/2026 | Clôture de l'étape 5 `A2-OPERATIONNEL-01` dans son périmètre technique **local** : inventaire et sauvegarde protégée de PostgreSQL principal, ajout ciblé de deux tables de sécurité et droits minimaux, génération de trois clés distinctes hors dépôt, injection limitée aux services prévus, confinement réseau local, recréation des services et contrôles réels des communications Express–Medusa. Présentation des résultats 5.1–5.6, des scripts concernés et des limites : restauration complète non testée, Checkout invité verrouillé, achat Stripe invité et ouverture publique non validés. Conservation de l'état historique v11 et des décisions précédentes. | `15.14.12 Étape 5 A2` ; `16.18 Mise en service technique locale` ; renvois de situation depuis `15.14.11` et `16.17` ; table des matières |
 | v11 | 16/11/2026 | Regroupement des modifications en attente depuis v10 : précisions du 15/11 sur les limites anti-abus de l’échange invité (seuils, compteurs PostgreSQL, IP partagées, proxys de confiance et information à prévoir pour commerçants et visiteurs). Ajout du bilan A2-OPERATIONNEL-01 : préparation inactive des raccordements Express–Medusa et du parcours Stripe invité, 32 tests techniques et 24 tests PostgreSQL jetables réussis, limites et autorisations nécessaires avant activation locale. Actualisation des formulations historiques qui ne décrivent plus l’état courant ; aucune ouverture des achats invités. | `15.14.11 État A2 du 16/11/2026` ; `16.14 Paiement invité` ; `16.15 Accès aux Orders invitées` ; `16.17 Préparation du paiement invité` ; table des matières |
 | v10 | 15/11/2026 | Actualisation de l’état A2 : séparation des Payment Collections validée sur ressources jetables puis activée localement, rôle PostgreSQL restreint, synchronisation de signature Stripe CLI, commandes tests nº 40–42 et retour navigateur corrigé. PAY-01, PAY-02 et A2 restent ouverts. | `15.14.10 État A2 du 15/11/2026` ; `16.7 Développement local` ; `16.9 Retour navigateur` ; `16.16 État du parcours Checkout A2` ; table des matières |
 | v10 | 15/11/2026 | 07/11/2026 — Ajout du fonctionnement du laboratoire A2 réutilisable : fin du transfert massif des dépendances Windows, réutilisation d’une image Linux locale, déroulement des deux campagnes successives, résultats validés sur le PC et limites restantes. Ajout du schéma explicatif correspondant. | `15.14.8 Laboratoire A2 réutilisable`, `15.14.9 Ce que le laboratoire A2 valide désormais`, table des matières ; image `./images/architecture/15-14-8-image-linux-reutilisable.png` |
@@ -67,7 +70,7 @@
 > Document technique de référence pour l’infrastructure e-commerce basée sur Medusa et son storefront.
 > Le `README.md` principal reste centré sur l’utilisation quotidienne, le démarrage, l’arrêt, le développement, les tests et la maintenance courante.
 >
-> **Version documentaire : v11 — publication du 16/11/2026.**
+> **Version documentaire : v12 — publication du 16/11/2026.**
 > **Dernière mise à jour des tarifs et choix de stockage médias : septembre 2026.**
 > Les tarifs externes doivent être revérifiés avant tout devis client.
 >
@@ -1736,6 +1739,27 @@ Ce bilan complète, **sans remplacer**, celui du 15/11/2026 au § 15.14.10. Les 
 
 Les mécanismes et limites techniques sont détaillés au **§ 16.17**. Les scénarios financiers globaux **PAY-01 / PAY-02** et la mission A2 complète ne sont pas déclarés clôturés par ces seules validations.
 
+**Mise à jour ultérieure du même jour :** cet état décrit la **fin des étapes 1 à 4**. L'étape 5 a ensuite été exécutée et validée sur les services locaux ; son bilan distinct figure au **§ 15.14.12** et au **§ 16.18**. Le Checkout invité n'a pas été déverrouillé.
+
+### 15.14.12 Étape 5 A2 du 16/11/2026 : mise en service technique locale et validations
+
+Après les étapes 1 à 4, l'utilisateur a approuvé l'**étape 5 de `A2-OPERATIONNEL-01`** : rendre opérationnels, **uniquement en local**, les raccordements techniques invités, sans autoriser encore de paiement invité. Les opérations persistantes sur la base `medusa` ont été exécutées sur le PC, séparément des contrôles réalisés auparavant avec des ressources jetables.
+
+| Phase | Opération réellement réalisée et preuve rapportée |
+| --- | --- |
+| **5.1 — Inventaire** | Contrôle en lecture seule du Docker Engine local, du projet Docker Compose, de la base PostgreSQL principale `medusa`, des migrations, des objets et des rôles : `GUEST_STEP_5_READ_ONLY_INVENTORY=SUCCESS`. Les **184 migrations Medusa** et les **4 migrations A2** précédemment installées ont été retrouvées ; pas de réinstallation. |
+| **5.2 — Sauvegarde** | Sauvegarde protégée, conservée **hors dépôt**, avec contrôle de lecture de l'archive et empreinte SHA-256 : `GUEST_STEP_5_2_BACKUP=SUCCESS` et `ARCHIVE_LIST_AND_SHA256=SUCCESS`. **Une restauration complète n'a pas été testée.** |
+| **5.3 — Schéma et permissions** | Installation transactionnelle et ciblée des deux nouvelles tables techniques, avec droits minimaux : `GUEST_STEP_5_3_SCHEMA=SUCCESS` et `TWO_TABLES_AND_MINIMAL_EFFECTIVE_PRIVILEGES=SUCCESS`. Les migrations anciennes et les commandes commerciales n'ont pas été rejouées ni corrigées. |
+| **5.4 — Configuration et chargement** | Trois clés de sécurité distinctes créées dans un fichier protégé hors Git : `GUEST_STEP_5_4_SECRETS=SUCCESS`. Injection réservée aux services prévus, publications réseau limitées à la boucle locale, image source Medusa préparée et services recréés : `GUEST_STEP_5_4_CONFIGURATION=SUCCESS`, `GUEST_RECREATION_AND_LOOPBACK_PUBLICATIONS=SUCCESS`, `GUEST_SECRETS_TARGETED_NO_PROD_INJECTION=SUCCESS` et `GUEST_SERVICES_HEALTH=SUCCESS`. |
+| **5.5 — Validation technique réelle** | Backend et rôle PostgreSQL chargés, canal HTTP signé, refus non signé, contrôle des octets exacts, anti-rejeu, quotas et médiateur Express–Medusa : `GUEST_LOADED_BACKEND_AND_ROLE=SUCCESS`, `GUEST_HTTP_SIGNED_UNSIGNED_EXACT_BYTES_REPLAY=SUCCESS`, `GUEST_HTTP_TECHNICAL_LIMITER=SUCCESS`, `GUEST_SIGNED_HTTP_BYTES_REPLAY_AND_BFF=SUCCESS`. Les sondes utilisent des références fictives et peuvent écrire dans les deux tables techniques. |
+| **5.6 — Bilan** | Le lanceur local a conclu `GUEST_STEP_5=SUCCESS`, avec `GUEST_CHECKOUT=DISABLED_STEP_6_NOT_STARTED`. Codex a ensuite rendu son bilan de l'étape 5 dans le rapport nº 90. |
+
+Les protections du lanceur ont aussi été contrôlées : **cinq cas de refus simulés**, puis **six cas de refus de configuration**, et les deux contrôles ciblés d'inventaire des sources et de préparation du lanceur. Les erreurs PowerShell rencontrées pendant ces essais ont été corrigées puis **revalidées sur le PC**. Les **32 tests techniques** et **24 tests PostgreSQL jetables** des étapes 1 à 4 restent acquis ; ils n'ont pas été relancés sans motif.
+
+**Portée exacte :** l'étape 5 valide les **services et protections techniques dans l'environnement local rechargé**, pas un paiement Stripe invité. La **restauration complète** de la sauvegarde n'est pas validée (`RESTORE_REHEARSAL=NOT_VALIDATED`) ; les contrôles d'intégrité réussis ne sont pas une preuve de restaurabilité. Les risques et décisions liés à l'ouverture publique, notamment les proxys et les IP partagées, restent distincts. Le parcours **Customer** et les protections financières A2 sont à préserver ; la commande nº 40 demeure inchangée et les critères globaux PAY-01/PAY-02 ne sont pas déclarés clôturés.
+
+La configuration des tables, des secrets, des ports et des routes est détaillée au **§ 16.18**. **L'étape 6 nécessite un nouvel accord**, notamment parce que le futur achat invité Stripe en mode test créera de nouvelles données de commande.
+
 ---
 
 ## 16. Paiement Stripe, webhook et création d’Order Medusa
@@ -1985,6 +2009,68 @@ Le navigateur ne reçoit pas le jeton principal brut lors de ce retour préparé
 **Base PostgreSQL principale :** les tables d’accès et de session invitées décrites au § 15.12 sont déjà documentées. Les SQL préparés pour les compteurs et l’anti-rejeu concernent `public.a2_guest_exchange_limit` et `public.a2_guest_internal_nonce` ; **leur application à la base principale n’a pas été autorisée ni réalisée dans cette phase**. Cette opération, les droits nécessaires et la configuration des services relèvent de l’**étape 5**, après accord exprès.
 
 **Validation :** **32 tests techniques réussis** (dont des serveurs HTTP éphémères avec services métier simulés) et **24/24 tests PostgreSQL jetables réussis** (transactions et vérification financière avec tables financières minimales). Ces tests ne démontrent **ni le fonctionnement complet de Medusa dans l’environnement principal, ni un achat invité Stripe de bout en bout**. Un essai local en mode test constitue l’**étape 6** et requiert un nouvel accord. L’ouverture publique reste une décision ultérieure ; PAY-03 / Resend et les autres conditions de mise en production ne sont pas considérés comme achevés.
+
+**Mise à jour ultérieure du 16/11/2026 :** les mentions « prévue, mais non appliquée » et « non autorisée ni réalisée » ci-dessus décrivent la situation **à la clôture des étapes 1 à 4**. La mise en service technique locale de l'étape 5 a ensuite été autorisée et effectuée. Consulter le **§ 16.18** pour l'état désormais validé ; la caisse invitée reste toutefois verrouillée.
+
+### 16.18 Mise en service technique locale A2 au 16/11/2026 : configuration, protections et limites
+
+Cette section décrit l'**état local effectivement constaté après l'étape 5**. La mise en service concerne **le canal technique interne et ses protections**, et **non l'activation du bouton de paiement invité ou la réalisation d'un achat invité**.
+
+#### 16.18.1 Tables PostgreSQL ajoutées et droits limités
+
+Deux fichiers SQL dédiés, sous `medusa/apps/backend/src/modules/stripe-reconciliation/prepared-migrations/`, ont été appliqués de manière ciblée à la base principale `medusa` :
+
+| Fichier SQL | Objet installé | Rôle |
+| --- | --- | --- |
+| `guest-exchange-limits.sql` | `public.a2_guest_exchange_limit` | Enregistrer les compteurs persistants des tentatives d'accès invité. |
+| `guest-internal-replay.sql` | `public.a2_guest_internal_nonce`, avec son index d'expiration | Retenir les empreintes des nonces pour refuser la réutilisation d'une requête interne signée. |
+
+Le rôle applicatif restreint `mvdw_capture_app` dispose des droits techniques rapportés comme validés :
+
+- **Compteurs :** `SELECT`, `INSERT`, `UPDATE` sur `public.a2_guest_exchange_limit`.
+- **Anti-rejeu :** `INSERT` sur `public.a2_guest_internal_nonce`, ainsi qu'une **lecture `SELECT` limitée à la colonne `nonce_hash`**, nécessaire au fonctionnement contrôlé par le lanceur. Il ne s'agit **pas** d'un droit `SELECT` sur toute la table.
+- Les privilèges de `PUBLIC` sur ces deux objets ont été retirés. Aucun droit général de propriété, `DELETE` ou `TRUNCATE` n'a été prévu pour le runtime.
+
+Cette permission de lecture limitée, observée dans le bilan final, précise le plan initial qui ne mentionnait que `INSERT` pour la table anti-rejeu ; elle **ne doit pas être présentée comme une simple équivalence sans explication**. La validation technique locale a réussi avec ces droits. Leur justification et leur périmètre exact devront être pris en compte avant toute généralisation hors de l'environnement local.
+
+**Précaution de procédure :** l'installation a utilisé l'exécuteur ciblé `experiments/pay-isolation/prepare-guest-local.ps1`, après inventaire et sauvegarde protégée. Elle ne constitue **pas** une autorisation de lancer une migration générale Medusa, de réinstaller A2 ou de modifier des commandes commerciales. Une fois les nouvelles tables installées, l'arrêt des raccordements est le mode de retour arrière privilégié : supprimer les tables effacerait des informations de limitation et d'anti-rejeu.
+
+#### 16.18.2 Secrets, réseau et services
+
+Les trois **nouvelles clés indépendantes** sont `MVDW_GUEST_INTERNAL_SECRET`, `MVDW_GUEST_LIMIT_PEPPER` et `MVDW_GUEST_FIRST_ACCESS_SECRET`. Elles ont été créées localement dans `%LOCALAPPDATA%\MVDW\A2-local\guest-local.env`, protégé et **hors dépôt Git**, sans affichage de leurs valeurs. Les secrets existants et `MVDW_GUEST_CART_SECRET` ont été conservés.
+
+La clé de **première remise** (`MVDW_GUEST_FIRST_ACCESS_SECRET`) doit être **conservée durablement** : sa rotation empêcherait la reconstruction du premier jeton correspondant à une empreinte déjà stockée. Les durées déjà décidées restent **90 jours pour le jeton principal** et **24 heures pour sa session**. Le fichier secret ne doit jamais être committé, copié dans une image, ni reproduit dans les journaux ou la documentation.
+
+Le fichier `compose.guest-local.yaml` sert à limiter la publication des ports pertinents à la boucle locale (`127.0.0.1`) et à injecter les seules variables nécessaires aux services concernés, **sans injection des nouvelles clés dans `server-prod`**. Il s'agit d'une configuration d'**essai local**, sans modification du proxy global et sans preuve de confinement valable pour un futur hébergement public.
+
+Le lanceur `experiments/pay-isolation/activate-a2-local.ps1 -GuestStep5` a préparé puis chargé les sources attendues dans l'image Medusa locale et **recréé les services concernés** afin que la nouvelle configuration soit réellement utilisée. La commande a terminé avec `GUEST_STEP_5=SUCCESS`, après contrôle des publications, de la santé des services et du rôle PostgreSQL chargé.
+
+#### 16.18.3 Communications sécurisées et validation ciblée
+
+Le canal Express–Medusa utilise une **signature HMAC** sur la méthode, le chemin, l'horodatage, le nonce et les **octets exacts de la requête**. La signature permet au service destinataire de vérifier la provenance et l'intégrité du message. Le nonce est un identifiant à usage unique : son inscription dans PostgreSQL empêche qu'une requête capturée puisse être rejouée.
+
+Les sondes locales ont validé le **refus des appels non signés**, les échanges correctement signés, le contrôle des octets du corps, l'anti-rejeu, les limitations techniques et le passage par la passerelle Express. Elles ont été conçues avec des références fictives, sans achat ni création de commande. Les écritures de ces sondes concernent les **deux nouvelles tables techniques** ; elles ne sont donc pas des contrôles purement en lecture.
+
+Les règles existantes de limitations restent celles du **§ 16.15** : cinq tentatives par paire IP/Order et vingt par IP, sur quinze minutes, avec persistance PostgreSQL et refus si le mécanisme de protection est indisponible. Le fonctionnement derrière les proxys d'un **hébergement public futur** n'a pas été validé par les essais en boucle locale.
+
+#### 16.18.4 Fichiers techniques et limites à conserver
+
+Les changements locaux rapportés par Codex à la fin de cette phase se répartissent ainsi :
+
+- **Deux fichiers suivis modifiés :** `experiments/pay-isolation/activate-a2-local.ps1` et `experiments/pay-isolation/activate-a2-sources.test.ps1`.
+- **Huit nouveaux fichiers :** `compose.guest-local.yaml`, puis `experiments/pay-isolation/configure-guest-secrets-local.ps1`, `guest-local-check.cjs`, `guest-local-operations.ps1`, `guest-local-preflight.test.ps1`, `inspect-guest-local.ps1`, `prepare-guest-local.ps1` et `prepare-guest-local.test.ps1` (ces sept derniers sous `experiments/pay-isolation/`).
+
+Cette liste décrit les modifications de **code et configuration sans les valeurs secrètes**. Les structures et données PostgreSQL principales ainsi que les clés locales protégées **ne sont pas enregistrées par un commit Git**.
+
+**Limites et autorisations restantes :**
+
+- **Restauration complète de la sauvegarde : non validée** ; seuls la création, la lecture et le contrôle d'intégrité de l'archive sont réussis.
+- **Checkout invité : désactivé** (`GUEST_CHECKOUT=DISABLED_STEP_6_NOT_STARTED`). Le branchement du Checkout invité dans le parcours utilisateur et son retour complet ne sont pas validés par les contrôles du canal technique.
+- **Achat invité Stripe de bout en bout : non réalisé.** L'étape 6 reste à concevoir/autoriser séparément ; elle comprendrait un paiement **en mode test**, la finalisation serveur et la consultation restreinte de la commande, sans ouverture publique.
+- **Customer et historique financier :** conserver les protections PAY-01, PAY-02, PAY-04 et PAY-05, ne pas modifier la commande nº 40, et ne pas prétendre que la réussite de l'étape 5 clôture la mission A2 entière.
+- **Production :** la sécurité des proxys, les IP partagées, l'information RGPD-01 et l'intégration ultérieure des e-mails transactionnels Resend restent des sujets distincts, non validés par cette étape.
+
+En bref : **le canal invité interne est opérationnel et contrôlé dans le laboratoire local réel ; les achats invités restent interdits.**
 
 ---
 
