@@ -6,6 +6,8 @@ test('prepared guest Checkout preserves proof/stock/shipping and correlates sess
  const calls=[],cart={id:'cart_fixture',region_id:'reg_fixture'};
  const prepare=createGuestStripeCheckoutPreparation({
   requireCheckoutContext:async()=>({cart,guestProof:'fictional-proof',checkoutMode:'guest'}),
+  guestCheckoutAllowed:()=>true,
+  retrievePaymentProviders:async()=>[{id:'pp_stripe-checkout_stripe-checkout'}],
   updateMedusaCheckoutDetails:async(...args)=>calls.push(['details',...args]),
   retrieveShippingOptions:async()=>[{id:'ship_fixture',name:'Shipping'}],
   replaceMedusaCartShippingMethod:async(...args)=>calls.push(['shipping',...args]),
@@ -30,7 +32,7 @@ test('prepared payment refuses Customer context before making any mutation',asyn
  await assert.rejects(prepare({params:{cartId:'cart_fixture'}},{},{}),/GUEST_CHECKOUT_CONTEXT_INVALID/);
 });
 test('prepared browser return uses only server confirmation and reads the limited cookie-based view',async()=>{
- const context={};vm.runInNewContext(readFileSync('public/js/guest-checkout-return.js','utf8'),context);
+ const context={AbortSignal};vm.runInNewContext(readFileSync('public/js/guest-checkout-return.js','utf8'),context);
  const requests=[];
  const view=await context.confirmGuestCheckoutReturn({cartId:'cart_fixture',stripeSessionId:'cs_fixture',fetchImpl:async(url,options)=>{
   requests.push([url,options]);return new Response(JSON.stringify(requests.length===1?{orderId:'order_fixture'}:{id:'order_fixture',total:10}));
@@ -38,4 +40,13 @@ test('prepared browser return uses only server confirmation and reads the limite
  assert.equal(view.id,'order_fixture');assert.equal(requests[0][1].method,'POST');
  assert.equal(requests[1][0],'/guest-orders/order_fixture');assert.ok(!JSON.stringify(requests).includes('token'));
  assert.equal(await context.confirmGuestCheckoutReturn({fetchImpl:async()=>new Response('{}',{status:401})}),null);
+});
+
+test('browser return refuses a view that does not match the server-confirmed Order',async()=>{
+ const context={AbortSignal};vm.runInNewContext(readFileSync('public/js/guest-checkout-return.js','utf8'),context);
+ let calls=0;
+ assert.equal(await context.confirmGuestCheckoutReturn({fetchImpl:async()=>new Response(JSON.stringify(
+  ++calls===1?{orderId:'order_fixture'}:{id:'order_other'}
+ ))}),null);
+ assert.equal(calls,2);
 });

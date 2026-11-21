@@ -66,6 +66,9 @@ describe("guest Order access preparation", () => {
 
     expect(verifyGuestOrderAccess).toHaveBeenCalledWith("order_guest", "valid-order-access-token")
     expect(retrieveOrder).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ order_id: "order_guest" }) }))
+    expect(retrieveOrder.mock.calls[0][0].input.fields).toEqual(expect.arrayContaining([
+      "payment_collections.*", "fulfillments.*", "items.raw_quantity", "items.detail.raw_fulfilled_quantity",
+    ]))
     expect(result).toEqual({
       id: "order_guest",
       display_id: 42,

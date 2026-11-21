@@ -65,8 +65,7 @@ const projectGuestOrder = (order: GuestOrderSource): GuestOrderView => ({
   })),
 })
 
-// This is deliberately an internal helper. No Store or Express route calls it yet.
-// A future route must add abuse controls before exposing guest token verification.
+// Internal projection, exposed only through authenticated and limited guest access.
 export const retrieveGuestOrderForAccessToken = async (
   container: MedusaContainer,
   orderId: unknown,
@@ -87,6 +86,7 @@ export const retrieveGuestOrderForAccessToken = async (
   const { result: order } = await getOrderDetailWorkflow(container).run({ input: {
     order_id: orderId,
     fields: ["id", "display_id", "status", "customer_id", "currency_code", "total",
+      "payment_collections.*", "fulfillments.*", "items.raw_quantity", "items.detail.raw_fulfilled_quantity",
       "items.product_title", "items.title", "items.variant_title", "items.thumbnail", "items.quantity", "items.unit_price"],
   } }) as { result: GuestOrderSource }
 

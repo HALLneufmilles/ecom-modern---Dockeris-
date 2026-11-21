@@ -1,4 +1,7 @@
-param([switch]$GuestStep5)
+param(
+    [switch]$GuestStep5,
+    [ValidateSet('Enable','Disable')][string]$GuestCheckout
+)
 # Local activation only; no migrations, npm installation, pull or financial call.
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
@@ -21,15 +24,26 @@ function Get-A2SourceFiles([string]$Root) {
 }
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if ([IO.Path]::GetFullPath((Get-Location).Path) -cne $repo) { throw 'Run from repository root.' }
-if ($GuestStep5) { . (Join-Path $PSScriptRoot 'guest-local-operations.ps1') }
+$guestMode=$GuestStep5 -or [bool]$GuestCheckout
+$guestCheckoutFlag=if ($GuestCheckout -eq 'Enable') { 'local-a2' } else { 'disabled' }
+if ($guestMode) {
+    foreach ($key in @('A2_EXPRESS_GUEST_CHECKOUT','MVDW_GUEST_CHECKOUT_ENABLED','MVDW_GUEST_ORDER_ORIGIN','NODE_ENV')) {
+        if (Test-Path -LiteralPath "Env:$key") { throw "Ambiguous guest checkout shell override: $key" }
+    }
+    . (Join-Path $PSScriptRoot 'guest-local-operations.ps1')
+}
 function D([string[]]$Arguments,[string]$InputText='') {
     $previous=$ErrorActionPreference
     try {
         $ErrorActionPreference='Continue'
+        if ($guestMode) { $env:A2_EXPRESS_GUEST_CHECKOUT=$guestCheckoutFlag }
         if ($InputText) { $output=$InputText | & docker @Arguments 2>&1 }
         else { $output=& docker @Arguments 2>&1 }
         $exit=$LASTEXITCODE
-    } finally { $ErrorActionPreference=$previous }
+    } finally {
+        if ($guestMode) { Remove-Item -LiteralPath Env:A2_EXPRESS_GUEST_CHECKOUT -ErrorAction SilentlyContinue }
+        $ErrorActionPreference=$previous
+    }
     if ($exit -ne 0) {
         $script:lastDiagnostic=''
         foreach ($line in $output) {
@@ -70,7 +84,36 @@ if (-not (Get-Acl -LiteralPath $folder).AreAccessRulesProtected) { throw 'Creden
 $lines=[IO.File]::ReadAllLines($credentials)
 if ($lines.Count -ne 2 -or $lines[0] -cnotmatch '^A2_DATABASE_URL=(postgresql://mvdw_capture_app:[a-f0-9]{64}@postgres:5432/medusa)$') { throw 'Unexpected credentials.' }
 $appUrl=$Matches[1]
-if ($GuestStep5) { Initialize-GuestStep5 }
+if ($guestMode) {
+    Initialize-GuestStep5
+    if ($GuestStep5 -and -not $GuestCheckout -and
+        (Get-GuestEnv $guestBefore['server-dev'])['MVDW_GUEST_CHECKOUT_ENABLED'] -ceq 'local-a2') {
+        throw 'Express already has guest authorization. Select -GuestCheckout Enable or Disable explicitly.'
+    }
+}
+$phase='compose-inputs'
+$compose=$docker+@('compose','--project-name','ecom-modern-dockerise','--project-directory',$repo)
+$rootEnv=Join-Path $repo '.env'
+if (Test-Path -LiteralPath $rootEnv) { $compose+=@('--env-file',$rootEnv) }
+$compose+=@('--env-file',$credentials)
+$signingFile=Join-Path $folder 'stripe-local.env'
+if (Test-Path -LiteralPath $signingFile) {
+    if ((Get-Item -LiteralPath $signingFile).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Signing credential links forbidden.' }
+    foreach ($rule in (Get-Acl -LiteralPath $signingFile).Access) {
+        if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin $allowed) { throw 'Signing credentials are not restricted.' }
+    }
+    $compose+=@('--env-file',$signingFile)
+}
+$composeFiles=@((Join-Path $repo 'compose.yaml'),(Join-Path $repo 'compose.a2-local.yaml'))
+$compose+=@('-f',$composeFiles[0],'-f',$composeFiles[1])
+if ($guestMode) {
+    $composeFiles+=Join-Path $repo 'compose.guest-local.yaml'
+    $compose+=@('--env-file',$guestFile,'-f',$composeFiles[2])
+}
+if ($GuestCheckout -and -not $GuestStep5) {
+    Invoke-GuestExpressCheckout
+    return
+}
 $phase='restricted-role-preflight'
 $checkSource=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'activate-a2-check.cjs'))
 # Single-quoted JavaScript literals preserve Windows PowerShell 5 native argv.
@@ -124,22 +167,6 @@ COPY backend/ /medusa/apps/backend/
     D ($docker+@('build','--pull=false','--network=none','--tag','mvdw-a2-medusa:local',$build)) | Out-Null
     Write-Output "A2_OFFLINE_SOURCE_IMAGE=SUCCESS FILES=$count"
     $phase='compose-preflight'
-    $compose=$docker+@('compose','--project-name','ecom-modern-dockerise','--project-directory',$repo)
-    $rootEnv=Join-Path $repo '.env'
-    if (Test-Path -LiteralPath $rootEnv) { $compose+=@('--env-file',$rootEnv) }
-    $compose+=@('--env-file',$credentials)
-    $signingFile=Join-Path $folder 'stripe-local.env'
-    if (Test-Path -LiteralPath $signingFile) {
-        if ((Get-Item -LiteralPath $signingFile).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Signing credential links forbidden.' }
-        foreach ($rule in (Get-Acl -LiteralPath $signingFile).Access) {
-            if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin $allowed) { throw 'Signing credentials are not restricted.' }
-        }
-        $compose+=@('--env-file',$signingFile)
-    }
-    $compose+=@('-f',(Join-Path $repo 'compose.yaml'),'-f',(Join-Path $repo 'compose.a2-local.yaml'))
-    if ($GuestStep5) {
-        $compose+=@('--env-file',$guestFile,'-f',(Join-Path $repo 'compose.guest-local.yaml'))
-    }
     D ($compose+@('config','--quiet')) | Out-Null
     $resolvedConfig=D ($compose+@('config','--format','json')) | ConvertFrom-Json
     $service=$resolvedConfig.services.medusa

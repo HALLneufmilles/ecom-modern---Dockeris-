@@ -3,6 +3,9 @@ param([switch]$DiagnoseOnly,[switch]$SynchronizeSecret)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if ($DiagnoseOnly -and $SynchronizeSecret) { throw 'Select diagnostic or synchronization.' }
+if (($DiagnoseOnly -or $SynchronizeSecret) -and (Test-Path -LiteralPath Env:A2_EXPRESS_GUEST_CHECKOUT)) {
+    throw 'Ambiguous shell override: A2_EXPRESS_GUEST_CHECKOUT'
+}
 foreach ($name in @('A2_STRIPE_WEBHOOK_SECRET','STRIPE_WEBHOOK_SECRET')) {
     if ([Environment]::GetEnvironmentVariable($name)) { throw "Ambiguous shell override: $name" }
 }
@@ -49,6 +52,82 @@ function Get-A2SigningHash([string]$Secret) {
     $sha=[Security.Cryptography.SHA256]::Create()
     try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Secret))).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
 }
+function Get-A2RecordedGuestMode($Container,[string]$Root,[switch]$AllowBaseOnly) {
+    $label=$Container.Config.Labels.PSObject.Properties['com.docker.compose.project.config_files']
+    if (-not $label -or -not $label.Value) { throw 'Recorded Compose mode unavailable; use the A2 launcher explicitly before synchronization.' }
+    $files=@($label.Value.Split(',') | ForEach-Object { [IO.Path]::GetFullPath($_.Trim()) })
+    $base=@((Join-Path $Root 'compose.yaml'),(Join-Path $Root 'compose.a2-local.yaml'))
+    $guest=@($base)+@(Join-Path $Root 'compose.guest-local.yaml')
+    if (($files -join '|') -ieq ($guest -join '|')) { return $true }
+    $baseOnly=$AllowBaseOnly -and $files.Count -eq 1 -and $files[0] -ieq $base[0]
+    if (-not $baseOnly -and ($files -join '|') -ine ($base -join '|')) { throw 'Unrecognized Compose configuration; synchronization refused.' }
+    foreach ($line in $Container.Config.Env) {
+        if ($line -match '^MVDW_GUEST_(INTERNAL_SECRET|LIMIT_PEPPER|FIRST_ACCESS_SECRET|CHECKOUT_ENABLED)=.+$') {
+            throw 'Guest settings conflict with recorded Compose mode; use the A2 launcher explicitly.'
+        }
+    }
+    return $false
+}
+function New-A2SigningCompose([string]$Context,[string]$Root,[string]$Credentials,[string]$SigningFile,[bool]$IncludeSigning,[bool]$Guest) {
+    $argsList=@('--context',$Context,'compose','--project-name','ecom-modern-dockerise','--project-directory',$Root)
+    $rootEnv=Join-Path $Root '.env'
+    if (Test-Path -LiteralPath $rootEnv) { $argsList+=@('--env-file',$rootEnv) }
+    $argsList+=@('--env-file',$Credentials)
+    if ($IncludeSigning) { $argsList+=@('--env-file',$SigningFile) }
+    $argsList+=@('-f',(Join-Path $Root 'compose.yaml'),'-f',(Join-Path $Root 'compose.a2-local.yaml'))
+    if ($Guest) { $argsList+=@('--env-file',(Join-Path (Split-Path -Parent $Credentials) 'guest-local.env'),'-f',(Join-Path $Root 'compose.guest-local.yaml')) }
+    return $argsList
+}
+function Assert-A2GuestSigningCompose {
+    # Initialize-GuestStep5 supplies the launcher's protected inputs and service identities.
+    foreach ($name in @('medusa','server-dev','server-prod','postgres')) {
+        $s=$config.services.$name
+        foreach ($port in $s.ports) {
+            if ($port.host_ip -cne '127.0.0.1') { throw 'Guest loopback isolation required.' }
+        }
+        foreach ($key in $guestKeys.Keys) {
+            $want=''
+            if ($name -eq 'medusa' -or ($name -eq 'server-dev' -and $key -eq 'MVDW_GUEST_INTERNAL_SECRET')) { $want=$guestKeys[$key] }
+            $property=$s.environment.PSObject.Properties[$key]
+            if ($property -and [string]$property.Value -cne $want) { throw 'Guest secret recipient mismatch.' }
+            if ($want -and -not $property) { throw 'Guest secret unavailable.' }
+        }
+        if ($guestBefore.ContainsKey($name)) {
+            foreach ($port in $guestBefore[$name].HostConfig.PortBindings.PSObject.Properties) {
+                foreach ($binding in $port.Value) {
+                    if ($binding.HostIp -cne '127.0.0.1') { throw 'Running guest loopback isolation required.' }
+                }
+            }
+            $prior=Get-GuestEnv $guestBefore[$name]
+            foreach ($key in $guestKeys.Keys) {
+                $want=''
+                if ($name -eq 'medusa' -or ($name -eq 'server-dev' -and $key -eq 'MVDW_GUEST_INTERNAL_SECRET')) { $want=$guestKeys[$key] }
+                if ([string]$prior[$key] -cne $want) { throw 'Running guest credentials differ; use the guest launcher before synchronization.' }
+            }
+        }
+    }
+    $proof=[string]$service.environment.MVDW_GUEST_CART_SECRET
+    $express=Get-GuestEnv $guestBefore['server-dev']
+    $medusa=Get-GuestEnv $guestBefore.medusa
+    if ($proof.Length -lt 32 -or $proof -in @($guestKeys.Values) -or
+        $config.services.'server-dev'.environment.MVDW_GUEST_CART_SECRET -cne $proof -or
+        $express['MVDW_GUEST_CART_SECRET'] -cne $proof -or
+        $medusa['MVDW_GUEST_CART_SECRET'] -cne $proof -or
+        $service.environment.MVDW_GUEST_CHECKOUT_ENABLED -cne 'local-a2' -or
+        $service.environment.MVDW_GUEST_ORDER_ORIGIN -cne 'http://127.0.0.1:5000' -or
+        $config.services.'server-dev'.environment.MVDW_GUEST_ORDER_ORIGIN -cne 'http://127.0.0.1:5000' -or
+        $config.services.'server-dev'.environment.MVDW_GUEST_INTERNAL_URL -cne 'http://medusa:9000' -or
+        $config.services.'server-dev'.environment.MVDW_GUEST_TRUSTED_PROXIES -cne '[]' -or
+        $express['MVDW_GUEST_ORDER_ORIGIN'] -cne 'http://127.0.0.1:5000' -or
+        $express['MVDW_GUEST_INTERNAL_URL'] -cne 'http://medusa:9000' -or
+        $express['MVDW_GUEST_TRUSTED_PROXIES'] -cne '[]') { throw 'Guest channel configuration incompatible.' }
+}
+function Assert-A2SigningOnlyUpdate($Before,$After,[string]$ExpectedHash) {
+    if ((Get-A2SigningHash $After.environment.STRIPE_WEBHOOK_SECRET) -cne $ExpectedHash) { throw 'Updated signing secret mismatch.' }
+    $copy=$After | ConvertTo-Json -Depth 100 | ConvertFrom-Json
+    $copy.environment.STRIPE_WEBHOOK_SECRET=$Before.environment.STRIPE_WEBHOOK_SECRET
+    if (($copy | ConvertTo-Json -Depth 100 -Compress) -cne ($Before | ConvertTo-Json -Depth 100 -Compress)) { throw 'Signing-only Compose update refused.' }
+}
 foreach ($key in @('DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH','STRIPE_API_KEY')) {
     if ([Environment]::GetEnvironmentVariable($key)) { throw "Ambiguous shell override: $key" }
 }
@@ -88,10 +167,6 @@ if ($DiagnoseOnly -or $SynchronizeSecret) {
     } finally { $probeProcess.Dispose() }
     $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
     $credentials=Join-Path $env:LOCALAPPDATA 'MVDW/A2-local/postgres.env'
-    $compose=@('--context',$context,'compose','--project-name','ecom-modern-dockerise','--project-directory',$repo)
-    $rootEnv=Join-Path $repo '.env'
-    if (Test-Path -LiteralPath $rootEnv) { $compose+=@('--env-file',$rootEnv) }
-    $compose+=@('--env-file',$credentials)
     $folder=Split-Path -Parent $credentials
     $signingFile=Join-Path $folder 'stripe-local.env'
     $allowed=@([Security.Principal.WindowsIdentity]::GetCurrent().User.Value,'S-1-5-18')
@@ -103,13 +178,26 @@ if ($DiagnoseOnly -or $SynchronizeSecret) {
         }
     }
     if (-not (Get-Acl -LiteralPath $folder).AreAccessRulesProtected) { throw 'Credential directory inheritance is enabled.' }
-    if (Test-Path -LiteralPath $signingFile) { $compose+=@('--env-file',$signingFile) }
-    $compose+=@('-f',(Join-Path $repo 'compose.yaml'),'-f',(Join-Path $repo 'compose.a2-local.yaml'))
+    $guestMode=Get-A2RecordedGuestMode $backend $repo
+    $expressId=(Invoke-A2PrivateDocker @('--context',$context,'compose','--project-name','ecom-modern-dockerise','--project-directory',$repo,'-f',(Join-Path $repo 'compose.yaml'),'ps','--all','--quiet','server-dev')).Trim()
+    if (-not $expressId) { throw 'Express service unavailable; Compose mode cannot be established.' }
+    $expressContainer=Invoke-A2PrivateDocker @('--context',$context,'inspect','--format','{{json .}}',$expressId) | ConvertFrom-Json
+    if ($expressContainer.Config.Labels.'com.docker.compose.project' -cne 'ecom-modern-dockerise' -or
+        $expressContainer.Config.Labels.'com.docker.compose.service' -cne 'server-dev' -or
+        (Get-A2RecordedGuestMode $expressContainer $repo -AllowBaseOnly) -ne $guestMode) { throw 'Express/Medusa Compose modes differ; use the A2 launcher explicitly.' }
+    if ($guestMode) {
+        . (Join-Path $PSScriptRoot 'guest-local-operations.ps1')
+        function D([string[]]$Arguments) { Invoke-A2PrivateDocker $Arguments }
+        $docker=@('--context',$context);$old=$backend
+        Initialize-GuestStep5
+    }
+    $compose=New-A2SigningCompose $context $repo $credentials $signingFile (Test-Path -LiteralPath $signingFile) $guestMode
     $previous=$ErrorActionPreference
     try { $ErrorActionPreference='Continue';$configOutput=& docker @compose config --format json 2>&1;$configExit=$LASTEXITCODE } finally { $ErrorActionPreference=$previous }
     if ($configExit -ne 0) { throw 'Compose signing probe failed. Raw output withheld.' }
     try { $config=($configOutput -join "`n") | ConvertFrom-Json -ErrorAction Stop } catch { throw 'Compose signing probe format failed. Raw output withheld.' }
     $service=$config.services.medusa
+    if ($guestMode) { Assert-A2GuestSigningCompose }
     if ($service.environment.MVDW_PAY_PROTECTION_ENABLED -cne 'true' -or
         $service.environment.STRIPE_CHECKOUT_ENVIRONMENT -cne 'test' -or
         $service.environment.STRIPE_API_KEY -cnotmatch '^(sk|rk)_test_') { throw 'Expected local test configuration required.' }
@@ -126,19 +214,18 @@ if ($DiagnoseOnly -or $SynchronizeSecret) {
         $image=Invoke-A2PrivateDocker @('--context',$context,'image','inspect',$service.image,'--format','{{.Id}}')
         if ($image -cne $backend.Image) { throw 'Local image changed; signing synchronization refused.' }
         try { [IO.File]::WriteAllText($signingFile,"A2_STRIPE_WEBHOOK_SECRET=$cliText`n",(New-Object Text.UTF8Encoding($false))) } catch { throw 'Protected signing file write failed.' }
-        if ($compose -notcontains $signingFile) {
-            $compose=@($compose[0..($compose.Count-5)])+@('--env-file',$signingFile)+@($compose[($compose.Count-4)..($compose.Count-1)])
-        }
+        $compose=New-A2SigningCompose $context $repo $credentials $signingFile $true $guestMode
         $updated=Invoke-A2PrivateDocker ($compose+@('config','--format','json'))
         try { $updatedService=($updated | ConvertFrom-Json -ErrorAction Stop).services.medusa } catch { throw 'Updated Compose probe failed. Raw output withheld.' }
-        if ((Get-A2SigningHash $updatedService.environment.STRIPE_WEBHOOK_SECRET) -cne $cliHash -or
-            $updatedService.environment.DATABASE_URL -cne $service.environment.DATABASE_URL -or
-            $updatedService.environment.STRIPE_API_KEY -cne $service.environment.STRIPE_API_KEY) { throw 'Signing-only Compose update refused.' }
+        Assert-A2SigningOnlyUpdate $service $updatedService $cliHash
         Invoke-A2PrivateDocker ($compose+@('up','-d','--no-deps','--no-build','--pull','never','--force-recreate','medusa')) | Out-Null
         $ready=$false
         $healthProbe=$probe+'fetch(''http://127.0.0.1:9000/health'').then(r=>{if(!r.ok)process.exitCode=1}).catch(()=>{process.exitCode=1});'
+        if ($guestMode) {
+            $healthProbe='const keys=[''MVDW_GUEST_INTERNAL_SECRET'',''MVDW_GUEST_LIMIT_PEPPER'',''MVDW_GUEST_FIRST_ACCESS_SECRET'',''MVDW_GUEST_CART_SECRET''];const before=keys.map(k=>process.env[k]);require(''@medusajs/framework/utils'').loadEnv(process.env.NODE_ENV||''development'',process.cwd());require(''node:assert/strict'').ok(keys.every((k,i)=>before[i]&&process.env[k]===before[i]));'+$healthProbe
+        }
         for ($attempt=0;$attempt -lt 30;$attempt++) {
-            try { $loaded=Invoke-A2PrivateDocker @('--context',$context,'exec','ecom-modern-medusa','node','-e',$healthProbe);if ($loaded -ceq $cliHash) { $ready=$true;break } } catch { }
+            try { $loaded=Invoke-A2PrivateDocker @('--context',$context,'exec','-w','/medusa','ecom-modern-medusa','node','-e',$healthProbe);if ($loaded -ceq $cliHash) { $ready=$true;break } } catch { }
             Start-Sleep -Seconds 2
         }
         if (-not $ready) { throw 'Signing reload not validated. Do not repeat blindly.' }

@@ -323,20 +323,6 @@ test("F-05 - synchronise livraison, quantités, totaux Medusa et erreurs de chec
     contentType: "application/json",
     body: JSON.stringify({ cart: currentCart }),
   }));
-  await page.route(`**/medusa-cart/${cartId}/items/line_checkout_regression`, (route) => {
-    const quantity = Number(route.request().postDataJSON().quantity);
-    const shippingOptionId = currentCart.shipping_methods[0]?.shipping_option_id;
-    currentCart = checkoutRegressionCart({
-      quantity,
-      shippingOptionId,
-      shippingTotal: Number(currentCart.shipping_total),
-    });
-    return route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ cart: currentCart }),
-    });
-  });
   await page.route(`**/medusa-checkout/${cartId}`, (route) => route.fulfill({
     status: 200,
     contentType: "application/json",
@@ -460,28 +446,12 @@ test("F-05 - synchronise livraison, quantités, totaux Medusa et erreurs de chec
   await expect(expressInput).not.toBeChecked();
   expect((await restoredStandardCart).shipping_methods).toEqual([{ shipping_option_id: standardOption.id }]);
 
-  const incrementResponse = page.waitForResponse((response) => (
-    response.url().endsWith(`/medusa-cart/${cartId}/items/line_checkout_regression`) && response.request().method() === "PATCH"
-  ));
-  await page.locator(".increment").click();
-  const incrementedCart = (await incrementResponse).json().then((data) => data.cart);
-  await expect(page.locator(".item-count")).toHaveText("2");
-  await expect(page.locator(".sm-price")).toHaveText(formatCartPrice((await incrementedCart).items[0].total));
-  await summary("subtotal", (await incrementedCart).item_subtotal);
-  await summary("shipping_total", (await incrementedCart).shipping_total);
-  await summary("total", (await incrementedCart).total);
-
-  const decrementResponse = page.waitForResponse((response) => (
-    response.url().endsWith(`/medusa-cart/${cartId}/items/line_checkout_regression`) && response.request().method() === "PATCH"
-  ));
-  await page.locator(".decrement").click();
-  const decrementedCart = (await decrementResponse).json().then((data) => data.cart);
+  await expect(page.locator(".cart .increment, .cart .decrement, .cart .sm-delete-btn")).toHaveCount(0);
   await expect(page.locator(".item-count")).toHaveText("1");
-  await expect(page.locator(".sm-price")).toHaveText(formatCartPrice((await decrementedCart).items[0].total));
-  await summary("subtotal", (await decrementedCart).item_subtotal);
-  await summary("shipping_total", (await decrementedCart).shipping_total);
-  await summary("total", (await decrementedCart).total);
-  expect(await page.evaluate(() => window.currentMedusaCart.shipping_methods[0].shipping_option_id)).toBe(standardOption.id);
+  const cartAfterSelection = await restoredStandardCart;
+  await summary("subtotal", cartAfterSelection.item_subtotal);
+  await summary("shipping_total", cartAfterSelection.shipping_total);
+  await summary("total", cartAfterSelection.total);
 
   const selectExpressResponse = page.waitForResponse((response) => (
     response.url().endsWith(`/medusa-checkout/${cartId}/shipping`) && response.status() === 200

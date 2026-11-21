@@ -47,3 +47,125 @@ try { Invoke-A2PrivateProcess $shell "-NoProfile -EncodedCommand $payload" | Out
 }
 if (-not $refused) { throw 'Nonzero native exit must fail.' }
 Write-Output 'A2_SIGNING_SYNC_SAFETY=SUCCESS'
+
+# Pure command/configuration tests: no Docker, Stripe, credentials or services.
+foreach ($name in @('Get-A2RecordedGuestMode','New-A2SigningCompose','Assert-A2GuestSigningCompose','Assert-A2SigningOnlyUpdate')) {
+    $definitions=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true))
+    if ($definitions.Count -ne 1) { throw 'Expected synchronization helper.' }
+    . ([scriptblock]::Create($definitions[0].Extent.Text))
+}
+& {
+    function Test-Path { param($LiteralPath) return $script:fictionRootEnv }
+    function Reject([scriptblock]$Action) {
+        $failed=$false
+        try { & $Action | Out-Null } catch { $failed=$true }
+        if (-not $failed) { throw 'Unsafe signing configuration accepted.' }
+    }
+    $root=Join-Path $PSScriptRoot 'fiction-repo'
+    $credentials=Join-Path $root 'private/postgres.env';$signing=Join-Path $root 'private/stripe-local.env'
+    foreach ($script:fictionRootEnv in @($false,$true)) {
+        foreach ($guest in @($false,$true)) {
+            foreach ($signingExists in @($false,$true)) {
+                $command=@(New-A2SigningCompose 'fiction-context' $root $credentials $signing $signingExists $guest)
+                $files=@();$envs=@()
+                for ($i=0;$i -lt $command.Count;$i++) {
+                    if ($command[$i] -eq '-f') { $files+=$command[$i+1] }
+                    if ($command[$i] -eq '--env-file') { $envs+=$command[$i+1] }
+                }
+                $expectedFiles=@((Join-Path $root 'compose.yaml'),(Join-Path $root 'compose.a2-local.yaml'))
+                $expectedEnvs=@()
+                if ($script:fictionRootEnv) { $expectedEnvs+=Join-Path $root '.env' }
+                $expectedEnvs+=$credentials
+                if ($signingExists) { $expectedEnvs+=$signing }
+                if ($guest) {
+                    $expectedFiles+=Join-Path $root 'compose.guest-local.yaml'
+                    $expectedEnvs+=Join-Path $root 'private/guest-local.env'
+                }
+                if (($files -join '|') -cne ($expectedFiles -join '|') -or ($envs -join '|') -cne ($expectedEnvs -join '|')) { throw 'Compose inputs/order changed.' }
+                $container=[pscustomobject]@{Config=[pscustomobject]@{Labels=[pscustomobject]@{'com.docker.compose.project.config_files'=($files -join ',')};Env=@()}}
+                if ((Get-A2RecordedGuestMode $container $root) -ne $guest) { throw 'Recorded mode misidentified.' }
+                $recreation=$command+@('up','-d','--no-deps','--no-build','--pull','never','--force-recreate','medusa')
+                if ($recreation[-1] -cne 'medusa' -or $recreation -notcontains '--no-deps') { throw 'Recreation scope changed.' }
+            }
+        }
+    }
+    foreach ($files in @('',(Join-Path $root 'compose.yaml'),(($expectedFiles+@(Join-Path $root 'other.yaml')) -join ','),(($expectedFiles[1],$expectedFiles[0]) -join ','))) {
+        $container.Config.Labels.'com.docker.compose.project.config_files'=$files
+        Reject { Get-A2RecordedGuestMode $container $root }
+    }
+    $container.Config.Labels.'com.docker.compose.project.config_files'=((Join-Path $root 'compose.yaml'),(Join-Path $root 'compose.a2-local.yaml')) -join ','
+    $container.Config.Env=@('MVDW_GUEST_INTERNAL_SECRET=fiction')
+    Reject { Get-A2RecordedGuestMode $container $root }
+    $container.Config.Labels.'com.docker.compose.project.config_files'=Join-Path $root 'compose.yaml'
+    $container.Config.Env=@()
+    if (Get-A2RecordedGuestMode $container $root -AllowBaseOnly) { throw 'Base-only Express must remain connected mode.' }
+    Reject { Get-A2RecordedGuestMode $container $root }
+    $container.Config.Env=@('MVDW_GUEST_INTERNAL_SECRET=fiction')
+    Reject { Get-A2RecordedGuestMode $container $root -AllowBaseOnly }
+
+    $before=[pscustomobject]@{image='fiction';environment=[pscustomobject]@{STRIPE_WEBHOOK_SECRET='whsec_fiction';DATABASE_URL='fiction';MVDW_GUEST_INTERNAL_SECRET='fiction'};ports=@('loopback');volumes=@('fiction')}
+    $after=$before | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+    $after.environment.STRIPE_WEBHOOK_SECRET='whsec_newfiction'
+    $expected=Get-A2SigningHash 'whsec_newfiction'
+    Assert-A2SigningOnlyUpdate $before $after $expected
+    foreach ($fault in @('guest','database','image','ports','volumes','signing')) {
+        $after=$before | ConvertTo-Json -Depth 10 | ConvertFrom-Json
+        $after.environment.STRIPE_WEBHOOK_SECRET='whsec_newfiction'
+        switch ($fault) {
+            guest { $after.environment.MVDW_GUEST_INTERNAL_SECRET='changed' }
+            database { $after.environment.DATABASE_URL='changed' }
+            image { $after.image='changed' }
+            ports { $after.ports=@('public') }
+            volumes { $after.volumes=@('changed') }
+            signing { $after.environment.STRIPE_WEBHOOK_SECRET='whsec_wrong' }
+        }
+        Reject { Assert-A2SigningOnlyUpdate $before $after $expected }
+    }
+}
+Write-Output 'A2_SIGNING_COMPOSE_PRESERVATION=SUCCESS'
+
+$guestAst=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'guest-local-operations.ps1'),[ref]$tokens,[ref]$errors)
+if ($errors.Count) { throw 'Guest helper syntax failed.' }
+$definition=@($guestAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-GuestEnv'},$true))
+. ([scriptblock]::Create($definition[0].Extent.Text))
+& {
+    function New-Fixture {
+        $script:guestKeys=@{MVDW_GUEST_INTERNAL_SECRET=('a'*64);MVDW_GUEST_LIMIT_PEPPER=('b'*64);MVDW_GUEST_FIRST_ACCESS_SECRET=('c'*64)}
+        $script:config=[pscustomobject]@{services=[pscustomobject]@{}}
+        $script:guestBefore=@{}
+        foreach ($name in @('medusa','server-dev','server-prod','postgres')) {
+            $envMap=[ordered]@{MVDW_GUEST_CART_SECRET=('d'*64);MVDW_GUEST_CHECKOUT_ENABLED='local-a2';MVDW_GUEST_ORDER_ORIGIN='http://127.0.0.1:5000';MVDW_GUEST_INTERNAL_URL='http://medusa:9000';MVDW_GUEST_TRUSTED_PROXIES='[]'}
+            foreach ($key in $guestKeys.Keys) {
+                $envMap[$key]=''
+                if ($name -eq 'medusa' -or ($name -eq 'server-dev' -and $key -eq 'MVDW_GUEST_INTERNAL_SECRET')) { $envMap[$key]=$guestKeys[$key] }
+            }
+            $config.services | Add-Member -NotePropertyName $name -NotePropertyValue ([pscustomobject]@{environment=[pscustomobject]$envMap;ports=@([pscustomobject]@{host_ip='127.0.0.1'})})
+            $script:guestBefore[$name]=[pscustomobject]@{Config=[pscustomobject]@{Env=@($envMap.GetEnumerator() | ForEach-Object { $_.Key+'='+$_.Value })};HostConfig=[pscustomobject]@{PortBindings=[pscustomobject]@{'fiction/tcp'=@([pscustomobject]@{HostIp='127.0.0.1'})}}}
+        }
+        $script:service=$config.services.medusa
+    }
+    New-Fixture
+    Assert-A2GuestSigningCompose
+    # The diagnostic/sync resolves Express closed without recreating the running authorized container.
+    $config.services.'server-dev'.environment.MVDW_GUEST_CHECKOUT_ENABLED='disabled'
+    Assert-A2GuestSigningCompose
+    foreach ($fault in @('missing-key','prod-recipient','express-pepper','running-secret','running-proof','public-config','public-running','channel-origin','channel-url','shared-proof')) {
+        New-Fixture
+        switch ($fault) {
+            missing-key { $service.environment.PSObject.Properties.Remove('MVDW_GUEST_INTERNAL_SECRET') }
+            prod-recipient { $config.services.'server-prod'.environment.MVDW_GUEST_FIRST_ACCESS_SECRET='fiction' }
+            express-pepper { $config.services.'server-dev'.environment.MVDW_GUEST_LIMIT_PEPPER='fiction' }
+            running-secret { $guestBefore['server-dev'].Config.Env=@('MVDW_GUEST_INTERNAL_SECRET=fiction') }
+            running-proof { $guestBefore.medusa.Config.Env=@($guestBefore.medusa.Config.Env | Where-Object { $_ -notmatch '^MVDW_GUEST_CART_SECRET=' }) }
+            public-config { $service.ports[0].host_ip='0.0.0.0' }
+            public-running { $guestBefore.medusa.HostConfig.PortBindings.'fiction/tcp'[0].HostIp='0.0.0.0' }
+            channel-origin { $config.services.'server-dev'.environment.MVDW_GUEST_ORDER_ORIGIN='http://localhost:5000' }
+            channel-url { $config.services.'server-dev'.environment.MVDW_GUEST_INTERNAL_URL='http://other:9000' }
+            shared-proof { $service.environment.MVDW_GUEST_CART_SECRET=$guestKeys.MVDW_GUEST_FIRST_ACCESS_SECRET }
+        }
+        $failed=$false
+        try { Assert-A2GuestSigningCompose } catch { $failed=$true }
+        if (-not $failed) { throw 'Unsafe guest synchronization accepted.' }
+    }
+}
+Write-Output 'A2_SIGNING_GUEST_GUARDS=SUCCESS'

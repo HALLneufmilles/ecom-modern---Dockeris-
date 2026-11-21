@@ -18,7 +18,7 @@ const productHref = (productId, wishlistItemId = null) => {
   return `${href}?${params.toString()}`;
 };
 
-const createSmallCard = (item, { mutable = false, action, moveToWishlist = false } = {}) => {
+const createSmallCard = (item, { mutable = false, action, moveToWishlist = false, readOnly = false, cartLayout = moveToWishlist } = {}) => {
   const productLink = Object.prototype.hasOwnProperty.call(item, "productLink")
     ? item.productLink
     : (item.productId ? productHref(item.productId) : null);
@@ -42,9 +42,9 @@ const createSmallCard = (item, { mutable = false, action, moveToWishlist = false
     </div>` : `
     <div class="cart-quantity">
       <div class="item-counter">
-        <button class="counter-btn decrement"${mutable && item.quantity > 1 ? "" : " disabled"}>-</button>
+        ${readOnly ? "" : `<button class="counter-btn decrement"${mutable && item.quantity > 1 ? "" : " disabled"}>-</button>`}
         <p class="item-count">${item.quantity}</p>
-        <button class="counter-btn increment"${mutable && !item.incrementDisabled ? "" : " disabled"}>+</button>
+        ${readOnly ? "" : `<button class="counter-btn increment"${mutable && !item.incrementDisabled ? "" : " disabled"}>+</button>`}
       </div>
       ${item.inventoryMessage ? `<p class="cart-inventory-message" role="alert">${item.inventoryMessage}</p>` : ""}
     </div>`;
@@ -54,11 +54,11 @@ const createSmallCard = (item, { mutable = false, action, moveToWishlist = false
     </div>` : "";
 
   return `
-  <div class="sm-product${action ? " wishlist-product" : ""}${moveToWishlist ? " cart-product" : ""}"${item.lineId ? ` data-line-id="${item.lineId}"` : ""}${item.wishlistItemId ? ` data-wishlist-item-id="${item.wishlistItemId}"` : ""}${item.productId ? ` data-product-id="${item.productId}"` : ""}${item.variantId ? ` data-variant-id="${item.variantId}"` : ""}>
+  <div class="sm-product${action ? " wishlist-product" : ""}${cartLayout ? " cart-product" : ""}"${item.lineId ? ` data-line-id="${item.lineId}"` : ""}${item.wishlistItemId ? ` data-wishlist-item-id="${item.wishlistItemId}"` : ""}${item.productId ? ` data-product-id="${item.productId}"` : ""}${item.variantId ? ` data-variant-id="${item.variantId}"` : ""}>
     ${imageContent}
-    ${action ? `<div class="wishlist-product-details">${textContent}${controls}</div>` : moveToWishlist ? `<div class="cart-product-details">${textContent}${moveToWishlistAction}</div>${controls}` : `${textContent}${controls}`}
+    ${action ? `<div class="wishlist-product-details">${textContent}${controls}</div>` : cartLayout ? `<div class="cart-product-details">${textContent}${moveToWishlistAction}</div>${controls}` : `${textContent}${controls}`}
     <p class="sm-price">${formatCartPrice(item.lineTotal ?? item.unitPrice * item.quantity, item.currencyCode)}</p>
-    <button class="sm-delete-btn"><img src="img/close.png" alt=""></button>
+    ${readOnly ? "" : '<button class="sm-delete-btn"><img src="img/close.png" alt=""></button>'}
   </div>
 `;
 };
@@ -133,6 +133,7 @@ const syncCartCheckoutAvailability = (inventory) => {
 
 const renderCart = (cart) => {
   const element = document.querySelector(".cart");
+  const readOnly = element.hasAttribute("data-cart-readonly");
   const inventoryByLineId = new Map((cart.inventory?.lines || []).map((line) => [line.line_id, line]));
   const items = (cart.items || []).map((item) => ({
     ...normalizeMedusaItem(item, cart.currency_code),
@@ -144,16 +145,19 @@ const renderCart = (cart) => {
   if (!items.length) {
     emptyList(element);
   } else {
+    const cartLayout = window.storefrontConfig?.features?.wishlist === true && hasRestoredCustomerSession();
     items.forEach((item) => element.insertAdjacentHTML("beforeend", createSmallCard(item, {
       mutable: true,
-      moveToWishlist: window.storefrontConfig?.features?.wishlist === true && hasRestoredCustomerSession(),
+      moveToWishlist: !readOnly && cartLayout,
+      cartLayout,
+      readOnly,
     })));
   }
 
   document.querySelector(".bill").textContent = formatCartPrice(Number(cart.item_subtotal || 0), cart.currency_code);
   renderCartInventoryStatus(cart.inventory);
   syncCartCheckoutAvailability(cart.inventory);
-  bindCartEvents(cart.id, items);
+  if (!readOnly) bindCartEvents(cart.id, items);
   window.currentMedusaCart = cart;
   window.dispatchEvent(new CustomEvent("medusa-cart-updated", { detail: cart }));
   return cart;

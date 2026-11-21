@@ -9,7 +9,7 @@ function createInternalGuestHttpTransport({baseUrl,fetchImpl=globalThis.fetch,ti
  if(!['http:','https:'].includes(base.protocol)||base.username||base.password||base.pathname!=='/'||base.search||base.hash||typeof fetchImpl!=='function'||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>30000)throw Error('GUEST_BRIDGE_CONFIGURATION_INVALID');
  return async ({method,path,headers,body})=>{
   if(method!=='POST'||!['/internal/guest/exchange','/internal/guest/read','/internal/guest/first-access'].includes(path)||!Buffer.isBuffer(body))throw Error('GUEST_BRIDGE_REQUEST_INVALID');
-  const response=await fetchImpl(new URL(path,base),{method,headers:{...headers,'content-type':'application/json'},body,redirect:'error',signal:AbortSignal.timeout(timeoutMs)});
+  const response=await fetchImpl(new URL(path,base),{method,headers:{...headers,'content-type':'application/json'},body,redirect:'error',signal:AbortSignal.timeout(path==='/internal/guest/first-access'?30000:timeoutMs)});
   const contentLength=Number(response.headers.get('content-length'));
   if(Number.isFinite(contentLength)&&contentLength>65536)throw Error('GUEST_BRIDGE_UNAVAILABLE');
   if(!response.body)throw Error('GUEST_BRIDGE_UNAVAILABLE');

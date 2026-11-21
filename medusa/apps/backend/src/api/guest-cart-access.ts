@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "crypto"
 import type { AuthenticatedMedusaRequest, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, Modules, remoteQueryObjectFromString } from "@medusajs/framework/utils"
 import type { ICartModuleService, IOrderModuleService } from "@medusajs/types"
+const { guestCheckoutEnabled } = require("../modules/guest-order-access/checkout-gate.cjs")
 
 const COOKIE_NAME = "mvdw_guest_cart_proof"
 const PROOF_SECONDS = 7 * 24 * 60 * 60
@@ -77,7 +78,8 @@ export const protectStoreCart = async (
   req: MedusaRequest,
   res: MedusaResponse,
   next: (error?: Error) => void,
-  cartId: string | null
+  cartId: string | null,
+  newPayment = false
 ) => {
   if (!cartId) return res.status(404).json({ message: "Cart not found" })
 
@@ -89,6 +91,13 @@ export const protectStoreCart = async (
     }
 
     if (!canAccessStoreCart(req, cart)) return res.status(404).json({ message: "Cart not found" })
+    if (newPayment && !cart.customer_id) {
+      const provider = (req.body as { provider_id?: unknown } | undefined)?.provider_id
+      if (!guestCheckoutEnabled() || (req.originalUrl.split("?")[0].endsWith("/payment-sessions")
+        && provider !== "pp_stripe-checkout_stripe-checkout")) {
+        return res.status(403).json({ message: "guest_checkout_payment_not_available" })
+      }
+    }
     return next()
   } catch (error) {
     return next(error as Error)
@@ -151,6 +160,13 @@ export const protectStoreCartQuery = (
   return protectStoreCart(req, res, next, req.query.cart_id)
 }
 
+export const protectStorePaymentCartBody = (
+  req: MedusaRequest, res: MedusaResponse, next: (error?: Error) => void
+) => {
+  const body = req.body as { cart_id?: unknown } | undefined
+  return protectStoreCart(req, res, next, typeof body?.cart_id === "string" ? body.cart_id : null, true)
+}
+
 export const protectPaymentCollection = async (
   req: MedusaRequest,
   res: MedusaResponse,
@@ -165,7 +181,7 @@ export const protectPaymentCollection = async (
       variables: { filters: { payment_collection_id: collectionId } },
       fields: ["cart_id"],
     }))
-    return protectStoreCart(req, res, next, relation?.cart_id || null)
+    return protectStoreCart(req, res, next, relation?.cart_id || null, true)
   } catch (error) {
     return next(error as Error)
   }

@@ -19,6 +19,19 @@ const waitForOrder = async () => {
     return;
   }
 
+  if (params.get("guest") === "1") {
+    const order = await confirmGuestCheckoutReturn({ cartId, stripeSessionId: sessionId });
+    if (!order?.id) {
+      showReturnError("Payment confirmation or guest order access is unavailable. Your cart has been preserved.");
+      return;
+    }
+    sessionStorage.removeItem("medusa_cart_id");
+    localStorage.removeItem("medusa_cart_id");
+    sessionStorage.setItem(orderPlacedNoticeKey, order.id);
+    location.replace(`/order/${encodeURIComponent(order.id)}`);
+    return;
+  }
+
   for (let attempt = 0; attempt < 15; attempt += 1) {
     const query = new URLSearchParams({ cart_id: cartId, session_id: sessionId });
     const response = await fetch(`/stripe-checkout/status?${query}`);

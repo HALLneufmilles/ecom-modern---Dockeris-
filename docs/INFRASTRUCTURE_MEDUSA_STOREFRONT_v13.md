@@ -1,4 +1,4 @@
-# INFRASTRUCTURE MEDUSA + STOREFRONT — v12
+# INFRASTRUCTURE MEDUSA + STOREFRONT — v13
 
 ## Table des matières
 
@@ -41,12 +41,24 @@
     - [15.14.10 État A2 du 15/11/2026 : validation et activation locale](#151410-état-a2-du-15112026--validation-et-activation-locale)
     - [15.14.11 État A2 du 16/11/2026 : intégration invitée préparée et validations ciblées](#151411-état-a2-du-16112026--intégration-invitée-préparée-et-validations-ciblées)
     - [15.14.12 Étape 5 A2 du 16/11/2026 : mise en service technique locale et validations](#151412-étape-5-a2-du-16112026--mise-en-service-technique-locale-et-validations)
+    - [15.15 Les trois environnements du projet](#1515-les-trois-environnements-du-projet)
+      - [15.15.1 Le laboratoire A2](#15151-le-laboratoire-a2)
+      - [15.15.2 L'infrastructure réelle locale](#15152-linfrastructure-réelle-locale)
+      - [15.15.3 Comparaison et distinction avec la production](#15153-comparaison-et-distinction-avec-la-production)
 16. [Paiement Stripe, webhook et création d’Order Medusa](#16-paiement-stripe-webhook-et-création-dorder-medusa)
     - [16.14 Statut du paiement invité dans la phase A](#1614-statut-du-paiement-invité-dans-la-phase-a)
     - [16.15 Accès aux Orders invitées : jetons et sessions internes](#1615-accès-aux-orders-invitées--jetons-et-sessions-internes)
     - [16.16 État du parcours Stripe Checkout A2 au 15/11/2026](#1616-état-du-parcours-stripe-checkout-a2-au-15112026)
     - [16.17 Préparation du paiement invité au 16/11/2026 : raccordements, sécurité et limites](#1617-préparation-du-paiement-invité-au-16112026--raccordements-sécurité-et-limites)
     - [16.18 Mise en service technique locale A2 au 16/11/2026 : configuration, protections et limites](#1618-mise-en-service-technique-locale-a2-au-16112026--configuration-protections-et-limites)
+     - [16.18.5 Réactivation du paiement invité après recréation des services locaux](#16185-réactivation-du-paiement-invité-après-recréation-des-services-locaux)
+    - [16.19 Validation du parcours d’achat invité du 18/11/2026](#1619-validation-du-parcours-dachat-invité-du-18112026)
+    - [16.20 Reprise quotidienne de l’infrastructure réelle locale — validation du 20/11/2026](#1620-reprise-quotidienne-de-linfrastructure-réelle-locale--validation-du-20112026)
+    - [16.21 Avancement de A2-OPERATIONNEL-01 au 20/11/2026 et clôture locale restant à réaliser](#1621-avancement-de-a2-operationnel-01-au-20112026-et-clôture-locale-restant-à-réaliser)
+      - [16.21.1 Avancement des étapes 1 à 6](#16211-avancement-des-étapes-1-à-6)
+      - [16.21.2 Corrections ciblées du Checkout validées le 20/11/2026](#16212-corrections-ciblées-du-checkout-validées-le-20112026)
+      - [16.21.3 Étape 6.4 : verrouillage et bilan](#16213-étape-64--verrouillage-et-bilan)
+      - [16.21.4 État des fonctionnalités PAY et limites de la clôture](#16214-état-des-fonctionnalités-pay-et-limites-de-la-clôture)
 17. [Sources techniques principales](#17-sources-techniques-principales)
 
 ---
@@ -55,6 +67,11 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v13 | 21/11/2026 | 20/11/2026 — Complément pédagogique sur le verrouillage 6.4 : métaphore de la caisse, distinction entre fermeture du navigateur/PC client et fermeture des nouveaux paiements invités, schéma du traitement serveur indépendant du navigateur, cas attendus après verrouillage et rôle futur de PAY-03 / Resend. Distinction entre comportements attendus et preuves acquises. | `16.21.3` |
+| v13 | 21/11/2026 | 20/11/2026 — Reprise réussie après veille prolongée, corrections du message d’attente de livraison et du récapitulatif Checkout en lecture seule validées dans les deux parcours. Actualisation de l’avancement A2-OPERATIONNEL-01 jusqu’à 6.3, de la situation des fonctionnalités PAY et du plan 6.4 approuvé mais non exécuté ; distinction entre clôture locale, clôture globale A2 et ouverture publique. | `15.14.12` ; `16.13` ; `16.19.4` ; `16.20.3–16.20.4` ; `16.21` ; table des matières |
+| v13 | 21/11/2026 | 20/11/2026 — Autorisation explicite sur Express avec les trois fichiers Compose reconnus : correction A2-LOCAL-RESTART-CORRECTION-01, tests ciblés réussis et validation locale de l’activation, du diagnostic et de la synchronisation Stripe, puis du cycle arrêt/redémarrage sans recréation ni nouvelle synchronisation. Procédure quotidienne et limites documentées ; cause historique de la divergence Stripe inconnue. | `16.18.5` ; `16.20` ; renvois ciblés `16.7`, `16.18`, `16.19` ; table des matières |
+| v13 | 21/11/2026 | 18/11/2026 — Documentation de la procédure locale de réactivation temporaire du paiement invité sur Express après recréation des services A2 : diagnostic, surcharge Compose transmise en mémoire, recréation ciblée réussie et validation fonctionnelle obtenue avec la commande nº 44. | `16.18.5 Réactivation du paiement invité` ; table des matières |
+| v13 | 21/11/2026 | 18/11/2026 — Distinction entre laboratoire A2 jetable, infrastructure réelle locale et production, avec deux schémas. Correction des formulations ambiguës et renvois datés aux résultats postérieurs sans effacer les bilans historiques. Documentation des corrections de synchronisation Stripe et du contrôle du port 5228 ; validation du parcours normal invité avec la commande nº 44 et comparaison avec la nº 43. | `15.15` ; `15.14.12` ; `16.7` ; `16.14–16.18` (clarifications ciblées) ; `16.19` ; table des matières ; deux images `./images/architecture/15-15-*.png` |
 | v12 | 16/11/2026 | Clôture de l'étape 5 `A2-OPERATIONNEL-01` dans son périmètre technique **local** : inventaire et sauvegarde protégée de PostgreSQL principal, ajout ciblé de deux tables de sécurité et droits minimaux, génération de trois clés distinctes hors dépôt, injection limitée aux services prévus, confinement réseau local, recréation des services et contrôles réels des communications Express–Medusa. Présentation des résultats 5.1–5.6, des scripts concernés et des limites : restauration complète non testée, Checkout invité verrouillé, achat Stripe invité et ouverture publique non validés. Conservation de l'état historique v11 et des décisions précédentes. | `15.14.12 Étape 5 A2` ; `16.18 Mise en service technique locale` ; renvois de situation depuis `15.14.11` et `16.17` ; table des matières |
 | v11 | 16/11/2026 | Regroupement des modifications en attente depuis v10 : précisions du 15/11 sur les limites anti-abus de l’échange invité (seuils, compteurs PostgreSQL, IP partagées, proxys de confiance et information à prévoir pour commerçants et visiteurs). Ajout du bilan A2-OPERATIONNEL-01 : préparation inactive des raccordements Express–Medusa et du parcours Stripe invité, 32 tests techniques et 24 tests PostgreSQL jetables réussis, limites et autorisations nécessaires avant activation locale. Actualisation des formulations historiques qui ne décrivent plus l’état courant ; aucune ouverture des achats invités. | `15.14.11 État A2 du 16/11/2026` ; `16.14 Paiement invité` ; `16.15 Accès aux Orders invitées` ; `16.17 Préparation du paiement invité` ; table des matières |
 | v10 | 15/11/2026 | Actualisation de l’état A2 : séparation des Payment Collections validée sur ressources jetables puis activée localement, rôle PostgreSQL restreint, synchronisation de signature Stripe CLI, commandes tests nº 40–42 et retour navigateur corrigé. PAY-01, PAY-02 et A2 restent ouverts. | `15.14.10 État A2 du 15/11/2026` ; `16.7 Développement local` ; `16.9 Retour navigateur` ; `16.16 État du parcours Checkout A2` ; table des matières |
@@ -70,7 +87,7 @@
 > Document technique de référence pour l’infrastructure e-commerce basée sur Medusa et son storefront.
 > Le `README.md` principal reste centré sur l’utilisation quotidienne, le démarrage, l’arrêt, le développement, les tests et la maintenance courante.
 >
-> **Version documentaire : v12 — publication du 16/11/2026.**
+> **Version documentaire : v13 — publication du 21/11/2026.**
 > **Dernière mise à jour des tarifs et choix de stockage médias : septembre 2026.**
 > Les tarifs externes doivent être revérifiés avant tout devis client.
 >
@@ -1758,7 +1775,54 @@ Les protections du lanceur ont aussi été contrôlées : **cinq cas de refus si
 
 **Portée exacte :** l'étape 5 valide les **services et protections techniques dans l'environnement local rechargé**, pas un paiement Stripe invité. La **restauration complète** de la sauvegarde n'est pas validée (`RESTORE_REHEARSAL=NOT_VALIDATED`) ; les contrôles d'intégrité réussis ne sont pas une preuve de restaurabilité. Les risques et décisions liés à l'ouverture publique, notamment les proxys et les IP partagées, restent distincts. Le parcours **Customer** et les protections financières A2 sont à préserver ; la commande nº 40 demeure inchangée et les critères globaux PAY-01/PAY-02 ne sont pas déclarés clôturés.
 
-La configuration des tables, des secrets, des ports et des routes est détaillée au **§ 16.18**. **L'étape 6 nécessite un nouvel accord**, notamment parce que le futur achat invité Stripe en mode test créera de nouvelles données de commande.
+La configuration des tables, des secrets, des ports et des routes est détaillée au **§ 16.18**. **À la clôture de l'étape 5 (16/11/2026), l'étape 6 nécessitait un nouvel accord**, notamment parce que le futur achat invité Stripe en mode test créerait de nouvelles données de commande. Cet accord a depuis été donné pour les essais locaux décrits au § 16.19. L'avancement des sous-étapes 6.1 à 6.4 est actualisé au § 16.21.
+
+### 15.15 Les trois environnements du projet
+
+Cette distinction, explicitement confirmée le 18/11/2026, évite de confondre une expérience isolée avec une validation sur notre véritable application. **A2 désigne aussi une mission et des protections techniques : leur présence dans une configuration locale ne signifie pas que celle-ci est le laboratoire A2 jetable.**
+
+#### 15.15.1 Le laboratoire A2
+
+![Laboratoire A2 : image Linux réutilisable, MedusaJS et PostgreSQL jetables](./images/architecture/15-15-1-laboratoire-a2.png)
+
+Le **laboratoire A2** est l'environnement expérimental construit pour réaliser des tests sans mettre en danger l'infrastructure principale. Il s'appuie sur une image Linux réutilisable préparée à partir des ressources déjà disponibles sur le PC (voir § 15.14.8).
+
+- Réutilisation d'une image Linux locale, avec dépendances préparées.
+- Conteneurs MedusaJS et PostgreSQL jetables, distincts des services principaux.
+- Reproduction de la structure de notre véritable base de données dans une base temporaire.
+- Utilisation de données fictives pour les expériences isolées, sans réutilisation du volume PostgreSQL principal.
+- Suppression des conteneurs et vérification du nettoyage après les campagnes de tests ; l'image réutilisable est conservée.
+
+C'est cet environnement que nous appelons **le laboratoire A2**. Les premières expériences R6.4.22 et R6.3 utilisaient un PostgreSQL jetable seul ; le laboratoire réutilisable complet a ensuite ajouté MedusaJS jetable (§ 15.14.8). Le bac à sable d'exécution de Codex est encore une autre notion : il ne désigne pas ce laboratoire applicatif.
+
+#### 15.15.2 L'infrastructure réelle locale
+
+![Infrastructure réelle locale : storefront Express, MedusaJS principal, PostgreSQL persistant et relais Stripe CLI](./images/architecture/15-15-2-infrastructure-reelle-locale.png)
+
+C'est notre véritable projet fonctionnant sur le PC de développement : le navigateur accède au storefront, Express (`server-dev`) dialogue avec le backend MedusaJS principal, et celui-ci utilise la base PostgreSQL principale `medusa`. Le volume persistant conserve les données indépendamment des recréations ordinaires des conteneurs, tant qu'il n'est pas supprimé. Stripe CLI relaie les webhooks de Stripe en mode test vers Medusa (voir § 16.7).
+
+C'est cette infrastructure, et non le laboratoire jetable, qui a servi aux achats invités nº 43 et 44 du 18/11/2026. Les commandes y sont effectivement enregistrées, les stocks réellement réservés par Medusa, et les données de test persistent. **Le paiement est simulé financièrement par Stripe en mode test ; le parcours applicatif et les écritures dans notre base locale sont bien réels.** Il ne s'agit ni d'une vente commerciale réelle ni d'une validation en production.
+
+Les scripts et surcharges Compose spécifiques à A2 renforcent les protections de notre infrastructure réelle locale pendant les essais. Ils ne la transforment pas en environnement jetable. Une recréation de conteneur n'est pas une suppression des données conservées dans le volume PostgreSQL.
+
+#### 15.15.3 Comparaison et distinction avec la production
+
+| Caractéristique | Laboratoire A2 | Infrastructure réelle locale |
+| --- | --- | --- |
+| MedusaJS | Conteneur jetable | Conteneur principal |
+| PostgreSQL | Base temporaire | Base principale `medusa` |
+| Données | Fictives et temporaires | Persistantes, y compris les données d'achat de test |
+| Objectif | Expérimenter en isolation | Valider le véritable projet |
+| Fin des tests | Suppression des conteneurs jetables | Conservation des données dans le volume persistant |
+| Commandes nº 43 et 44 | Non | Oui |
+
+**Vocabulaire de référence pour la suite :**
+
+- **Laboratoire A2 :** environnement expérimental jetable, distinct des services principaux.
+- **Infrastructure réelle locale :** notre projet fonctionnant sur le PC, avec les services principaux, éventuellement sous configuration locale A2 pour les essais.
+- **Infrastructure de production :** future boutique hébergée, accessible publiquement, qui nécessitera sa propre configuration, ses secrets, ses mécanismes de persistance et ses validations. Le volume local ne devient pas la base de production (§ 15.11).
+
+**Bilan du 18/11/2026 :** le parcours normal d'achat invité a été validé sur l'infrastructure réelle locale avec la commande nº 44, et Stripe en mode test. C'est une validation sur l'application véritable, complémentaire des essais isolés, mais qui ne remplace ni les scénarios d'incident restants ni les validations de production. Le bilan détaillé figure au § 16.19.
 
 ---
 
@@ -1847,6 +1911,8 @@ Depuis la racine du dépôt, dans un terminal PowerShell distinct à conserver o
 
 Le lanceur refuse un secret de signature discordant et la présence d'un autre écouteur Stripe actif. En cas de désynchronisation *constatée*, ses modes `-DiagnoseOnly` (lecture de correspondances, sans révéler les secrets) et `-SynchronizeSecret` (synchronisation locale contrôlée) sont disponibles. Leur réussite a été constatée le 15/11/2026 ; ne pas les rejouer à titre préventif.
 
+**Actualisation du 18/11/2026 :** le mode `-SynchronizeSecret` a été corrigé pour conserver la configuration invitée lors d'une recréation de Medusa ; sa validation sur les services principaux est décrite au § 16.19. Le 20/11/2026, le diagnostic et la synchronisation ont de nouveau réussi après la correction de la configuration Express ; le redémarrage normal de l’écouteur après un cycle `stop` / `start` a réussi sans nouvelle synchronisation (voir § 16.20). Ne pas confondre ce lanceur local avec une campagne du laboratoire jetable.
+
 La route native `/hooks/payment/stripe` demeure distincte pour les tests spécifiques **PaymentIntent** : arrêter l'écouteur A2 avant de l'utiliser. **Les deux écouteurs ne sont pas nécessaires en parallèle pour un achat Checkout A2.** La présence d'une route native ne démontre pas à elle seule que tous ses cas de vérification de signature sont validés ; le provider PaymentIntent ne recevait pas l'option `webhookSecret` au diagnostic du 15/11/2026.
 
 ### 16.8 Production
@@ -1891,7 +1957,7 @@ Si le paiement n’est pas confirmé :
 
 ### 16.13 Tests associés
 
-La suite Playwright actuelle définit **35 scénarios**.
+La référence Playwright historique de ce paragraphe définit **35 scénarios**. Les corrections ciblées du 20/11/2026 sont décrites séparément au § 16.21.2 ; elles ne constituent pas une nouvelle exécution complète de cette suite.
 
 Avec `MVDW_FEATURE_WISHLIST=true`, la dernière baseline validée est :
 
@@ -1930,13 +1996,15 @@ délai explicite
 
 ### 16.14 Statut du paiement invité dans la phase A
 
-Le parcours Customer existant continue d'utiliser Stripe Checkout hébergé. **Le paiement des invités, lui, reste volontairement bloqué** dans le storefront et côté Express (refus serveur). Un invité peut préparer son Checkout, fournir son e-mail et son adresse et sélectionner une livraison, mais **ne peut pas encore finaliser un achat**.
+**État historique avant l'essai local de l'étape 6 :** le parcours Customer existant continue d'utiliser Stripe Checkout hébergé. **Le paiement des invités, lui, reste volontairement bloqué** dans le storefront et côté Express (refus serveur). Un invité peut préparer son Checkout, fournir son e-mail et son adresse et sélectionner une livraison, mais **ne peut pas encore finaliser un achat**.
 
 **Analogie : une caisse de magasin dont le tapis et le calcul du total fonctionnent, mais dont le terminal de paiement est encore verrouillé.** Cela permet de valider le parcours et sa sécurité sans présenter un achat invité comme opérationnel.
 
 La preuve HMAC d'un panier invité fonctionne comme un **ticket de consigne signé** : elle est vérifiée côté serveur pour les opérations autorisées. Un `cartId` seul ou la saisie de l'e-mail d'un Customer existant ne permettent pas de s'approprier un panier Customer. L'arrivée d'un Customer authentifié ne fusionne pas silencieusement les deux paniers.
 
 Avant d'autoriser le paiement invité, il reste notamment à **achever la validation globale** des cas **PAY-01 / PAY-02** (paiement confirmé chez Stripe mais Order absente, puis éventuelle compensation/remboursement défaillante), à vérifier les contrôles de stock dans le parcours invité opérationnel et à assurer la confirmation transactionnelle prévue. Les validations isolées obtenues le 16/11/2026 sont décrites au § 16.17, **sans autoriser d’achat invité**. Le retour du navigateur depuis Stripe n'est **jamais** une preuve suffisante pour créer une Order : seul le traitement serveur du résultat confirmé fait foi.
+
+**Actualisation du 18/11/2026 :** le verrouillage décrit ci-dessus a été levé temporairement sur l'infrastructure réelle locale pour les essais expressément autorisés. Le parcours normal invité a réussi avec la commande nº 44 (§ 16.19). Le verrouillage par défaut et les exigences avant ouverture publique ne sont pas remis en cause.
 
 ### 16.15 Accès aux Orders invitées : jetons et sessions internes
 
@@ -1951,7 +2019,7 @@ La fondation interne ajoutée comprend :
 
 **Analogie :** le jeton principal est une **clé personnelle durable** remise au client ; la session est le **badge visiteur de 24 heures** délivré après présentation de la clé. Révoquer la clé doit également rendre les anciens badges inutilisables.
 
-**État lors de l’introduction de cette fondation :** le module et le médiateur étaient strictement internes ; aucun échange HTTP public, cookie invité, page de consultation ou envoi de lien par Resend n’était ouvert. Les protections Customer étaient conservées et les tests du jalon avaient abouti à **14/14 tests unitaires** et **7/7 tests d’intégration PostgreSQL**, avec nettoyage confirmé des bases temporaires. **Depuis, les raccordements HTTP ont été préparés, mais le paiement invité reste désactivé** (voir § 16.17).
+**État lors de l’introduction de cette fondation :** le module et le médiateur étaient strictement internes ; aucun échange HTTP public, cookie invité, page de consultation ou envoi de lien par Resend n’était ouvert. Les protections Customer étaient conservées et les tests du jalon avaient abouti à **14/14 tests unitaires** et **7/7 tests d’intégration PostgreSQL**, avec nettoyage confirmé des bases temporaires. **Dans le bilan de préparation du 16/11/2026, les raccordements HTTP étaient préparés, mais le paiement invité restait désactivé** (voir § 16.17). Pour la validation locale postérieure, voir § 16.19.
 
 Pour le parcours public futur, les choix de conception validés sont : lien comportant l'identifiant d'Order dans son chemin et le jeton dans le **fragment `#`** (non transmis dans la requête HTTP initiale), suppression rapide du fragment dans l'historique navigateur, session transportée par un cookie `HttpOnly`, renouvellement de lien par e-mail avec réponse non révélatrice, révocation des sessions précédentes et limitations anti-abus persistées dans PostgreSQL. **Au 16/11/2026**, les composants de transport, d’échange et de consultation sont préparés mais non activés. Le **premier accès lors du retour Stripe préparé** conserve le jeton côté serveur et remet une session `HttpOnly` après vérification ; **l’envoi de liens par e-mail / Resend n’est pas implémenté**. Cela ne change pas les décisions relatives aux liens futurs (voir § 16.17).
 
@@ -1972,7 +2040,7 @@ Un **proxy** est un serveur intermédiaire qui relaie les requêtes. Pour empêc
 
 **Information à communiquer aux clients :** pour le **commerçant exploitant la boutique**, expliquer les mécanismes, les situations de limitation temporaire, leurs conséquences possibles sur les réseaux partagés et la manière dont l'hébergement les protège. Pour le **visiteur acheteur**, prévoir une information compréhensible sur la confidentialité de l'accès à sa commande, la durée des accès et les messages de réessai en cas de limitation. La communication publique n'a pas à révéler les seuils exacts ni les détails permettant de contourner les protections. Les textes et obligations d'information à destination des visiteurs sont à traiter avec la tâche privée `RGPD-01` ; leur rédaction et leur mise en place ne sont pas considérées comme réalisées ici.
 
-**État :** ces paramètres ont été décidés pour un **candidat de laboratoire**. Des tests des frontières HTTP sur serveurs éphémères ont depuis réussi (§ 16.17), mais le parcours complet et le comportement derrière les proxys de l’environnement final restent à valider avant l’activation publique. La décision ne modifie ni les droits Customer ni le blocage actuel du paiement invité.
+**État :** ces paramètres ont été décidés pour un **candidat de laboratoire**. Des tests des frontières HTTP sur serveurs éphémères ont depuis réussi (§ 16.17), mais le parcours complet et le comportement derrière les proxys de l’environnement final restent à valider avant l’activation publique. La décision ne modifiait ni les droits Customer ni le blocage du paiement invité à cette date ; l’essai local du 18/11/2026 est décrit au § 16.19.
 
 ### 16.16 État du parcours Stripe Checkout A2 au 15/11/2026
 
@@ -1984,7 +2052,7 @@ Un **proxy** est un serveur intermédiaire qui relaie les requêtes. Pour empêc
 | nº 41 — 119 € | Un paiement de 119 € capturé, total dû à 0 €, statut natif `Captured`. Le navigateur est revenu sur Login à cause de l'alternance `localhost` / `127.0.0.1`. | Paiement et Order acquis ; défaut de retour diagnostiqué puis correction ciblée appliquée. |
 | nº 42 — 99 € | Un nouvel achat test a abouti : retour correct sur le storefront, commande présente dans Medusa Admin avec statut `Captured`. | **Parcours client connecté validé en conditions locales pour ce scénario.** |
 
-La correction préventive de la réutilisation des collections a été validée dans le laboratoire jetable, puis activée sur Medusa local ; ces succès ne sont pas une preuve que tous les cas de reprise, de compensation et d'idempotence sont clôturés. **PAY-01, PAY-02 et A2 restent ouverts.** Le paiement invité reste bloqué, conformément au § 16.14.
+La correction préventive de la réutilisation des collections a été validée dans le laboratoire jetable, puis activée sur Medusa local ; ces succès ne sont pas une preuve que tous les cas de reprise, de compensation et d'idempotence sont clôturés. **PAY-01, PAY-02 et A2 restent ouverts.** À la date de ce bilan, le paiement invité restait bloqué, conformément au § 16.14 ; voir le § 16.19 pour les essais ultérieurs.
 
 **Authentification historique à traiter séparément :** le cookie `medusa_customer_token` et le cookie de preuve du panier invité remplissent encore des fonctions nécessaires. Les pages legacy consultent toujours `sessionStorage.user` et un ancien `authToken` produit côté navigateur à partir de l'e-mail ; ce dernier ne constitue pas une preuve d'authentification côté serveur. La passerelle Firestore → Medusa reste utilisée pour migrer des comptes lors de leur connexion. Le diagnostic n'a supprimé aucun de ces mécanismes ; leur éventuel remplacement exige une conception et une validation distinctes, notamment pour les autorisations des pages `seller` et l'accès des comptes non encore migrés.
 
@@ -2010,11 +2078,11 @@ Le navigateur ne reçoit pas le jeton principal brut lors de ce retour préparé
 
 **Validation :** **32 tests techniques réussis** (dont des serveurs HTTP éphémères avec services métier simulés) et **24/24 tests PostgreSQL jetables réussis** (transactions et vérification financière avec tables financières minimales). Ces tests ne démontrent **ni le fonctionnement complet de Medusa dans l’environnement principal, ni un achat invité Stripe de bout en bout**. Un essai local en mode test constitue l’**étape 6** et requiert un nouvel accord. L’ouverture publique reste une décision ultérieure ; PAY-03 / Resend et les autres conditions de mise en production ne sont pas considérés comme achevés.
 
-**Mise à jour ultérieure du 16/11/2026 :** les mentions « prévue, mais non appliquée » et « non autorisée ni réalisée » ci-dessus décrivent la situation **à la clôture des étapes 1 à 4**. La mise en service technique locale de l'étape 5 a ensuite été autorisée et effectuée. Consulter le **§ 16.18** pour l'état désormais validé ; la caisse invitée reste toutefois verrouillée.
+**Mise à jour ultérieure du 16/11/2026 :** les mentions « prévue, mais non appliquée » et « non autorisée ni réalisée » ci-dessus décrivent la situation **à la clôture des étapes 1 à 4**. La mise en service technique locale de l'étape 5 a ensuite été autorisée et effectuée. Consulter le **§ 16.18** pour l'état validé à la fin de l'étape 5 ; la caisse invitée restait alors verrouillée. Les essais du 18/11/2026 sont décrits au § 16.19.
 
 ### 16.18 Mise en service technique locale A2 au 16/11/2026 : configuration, protections et limites
 
-Cette section décrit l'**état local effectivement constaté après l'étape 5**. La mise en service concerne **le canal technique interne et ses protections**, et **non l'activation du bouton de paiement invité ou la réalisation d'un achat invité**.
+Les § 16.18.1 à 16.18.4 décrivent l'**état effectivement constaté sur l'infrastructure réelle locale après l'étape 5, au 16/11/2026**. Le § 16.18.5 et le § 16.19 décrivent les opérations ultérieures du 18/11/2026 ; la correction durable de la procédure d’autorisation et la reprise quotidienne validées le 20/11/2026 sont détaillées aux § 16.18.5 et 16.20. La mise en service concerne **le canal technique interne et ses protections**, et **non l'activation du bouton de paiement invité ou la réalisation d'un achat invité**.
 
 #### 16.18.1 Tables PostgreSQL ajoutées et droits limités
 
@@ -2070,7 +2138,401 @@ Cette liste décrit les modifications de **code et configuration sans les valeur
 - **Customer et historique financier :** conserver les protections PAY-01, PAY-02, PAY-04 et PAY-05, ne pas modifier la commande nº 40, et ne pas prétendre que la réussite de l'étape 5 clôture la mission A2 entière.
 - **Production :** la sécurité des proxys, les IP partagées, l'information RGPD-01 et l'intégration ultérieure des e-mails transactionnels Resend restent des sujets distincts, non validés par cette étape.
 
-En bref : **le canal invité interne est opérationnel et contrôlé dans le laboratoire local réel ; les achats invités restent interdits.**
+En bref, à la clôture de cette étape le 16/11/2026 : **le canal invité interne était opérationnel et contrôlé sur l’infrastructure réelle locale ; les achats invités restaient interdits.** La validation locale ultérieure du parcours invité est détaillée au § 16.19.
+
+#### 16.18.5 Réactivation du paiement invité après recréation des services locaux
+
+**Mise à jour du 20/11/2026 — A2-LOCAL-RESTART-CORRECTION-01.** Pour autoriser ou fermer explicitement les nouveaux paiements invités locaux, utiliser `activate-a2-local.ps1 -GuestCheckout Enable` ou `-GuestCheckout Disable` depuis la racine du dépôt. Utilisées seules, ces options recréent uniquement Express avec les trois fichiers Compose reconnus. L’autorisation reste fermée par défaut lors d’une nouvelle création ; un simple arrêt/redémarrage du même conteneur conserve son état. L’activation et la reprise quotidienne ont été validées sur l’infrastructure réelle locale le 20/11/2026 (voir § 16.20 et la rubrique « Reprise de l’infrastructure réelle locale sous configuration A2 » du README). La fermeture explicite a été testée par simulation hors Docker Engine, pas exécutée sur les services principaux ce jour-là. **La procédure temporaire ci-dessous est conservée comme historique des opérations du 18 novembre ; elle est remplacée pour les prochaines utilisations.**
+
+**Situation du 18/11/2026, postérieure au bilan historique de l'étape 5 ci-dessus.** La procédure suivante est réservée à l’infrastructure réelle locale sous configuration A2, pour des achats Stripe en **mode test** expressément autorisés. Elle ne constitue ni une activation publique ni une correction durable du mécanisme d'activation du Checkout invité.
+
+Après la réactivation des services principaux sous configuration locale A2 avec `activate-a2-local.ps1 -GuestStep5`, la synchronisation Stripe et le redémarrage normal du script d'écoute, le formulaire invité affichait « Le paiement pour les invités est temporairement indisponible. » ; le bouton « Passez Commande » était désactivé. Le message `GUEST_CHECKOUT=DISABLED_STEP_6_NOT_STARTED` est écrit directement dans le lanceur : il ne mesure pas à lui seul l'état effectif du paiement invité.
+
+##### Diagnostic en lecture seule
+
+Depuis la racine du dépôt, dans PowerShell, vérifier les variables injectées dans les conteneurs Express et Medusa, sans afficher de secrets :
+
+```powershell
+$guestFlagProbe = @'
+console.log(JSON.stringify({
+  checkout_enabled: process.env.MVDW_GUEST_CHECKOUT_ENABLED === 'local-a2',
+  origin_correct: process.env.MVDW_GUEST_ORDER_ORIGIN === 'http://127.0.0.1:5000'
+}));
+'@
+Write-Output 'EXPRESS'
+docker --context desktop-linux exec ecom-modern-dockerise-server-dev-1 node -e $guestFlagProbe
+Write-Output 'MEDUSA'
+docker --context desktop-linux exec ecom-modern-medusa node -e $guestFlagProbe
+```
+
+Résultats constatés le 18/11/2026 :
+
+| Contrôle | Express | Medusa |
+| --- | --- | --- |
+| `checkout_enabled` | `false` | `true` |
+| `origin_correct` | `true` | `true` |
+
+Le paramètre d'autorisation `MVDW_GUEST_CHECKOUT_ENABLED` n'avait pas la valeur attendue dans l'environnement du conteneur Express. Medusa présentait déjà la configuration attendue. Si les résultats diffèrent lors d'une prochaine utilisation, ne pas appliquer automatiquement la procédure suivante : identifier d'abord la configuration réellement manquante.
+
+##### Procédure de réactivation temporaire d'Express — historique du 18/11/2026
+
+**Ne plus exécuter cette surcharge `-f -` :** elle a été remplacée le 20/11/2026 par la procédure explicite ci-dessus. Les conditions d’utilisation historiques étaient les suivantes : à utiliser uniquement lorsque l’infrastructure réelle locale sous configuration A2 est déjà opérationnelle, le paiement invité local est autorisé et le diagnostic correspond au cas ci-dessus. Conserver les fichiers protégés existants et le script d'écoute Stripe actif. Exécuter depuis la racine du dépôt, dans un terminal PowerShell libre :
+
+```powershell
+$a2Dir = Join-Path $env:LOCALAPPDATA 'MVDW\A2-local'
+
+$composeArgs = @(
+    '--env-file', '.env'
+    '--env-file', "$a2Dir\postgres.env"
+    '--env-file', "$a2Dir\stripe-local.env"
+    '--env-file', "$a2Dir\guest-local.env"
+    '-f', 'compose.yaml'
+    '-f', 'compose.a2-local.yaml'
+    '-f', 'compose.guest-local.yaml'
+    '-f', '-'
+)
+
+$guestOverride = @'
+services:
+  server-dev:
+    environment:
+      NODE_ENV: development
+      MVDW_GUEST_CHECKOUT_ENABLED: local-a2
+      MVDW_GUEST_ORDER_ORIGIN: http://127.0.0.1:5000
+'@
+
+$guestOverride | docker --context desktop-linux compose @composeArgs config --quiet
+
+if ($LASTEXITCODE -eq 0) {
+    $guestOverride | docker --context desktop-linux compose @composeArgs up -d --no-deps --no-build --pull never --force-recreate server-dev
+} else {
+    Write-Output 'GUEST_CONFIG_CHECK=FAILED'
+}
+```
+
+Docker Compose reçoit la surcharge supplémentaire par son entrée standard (`-f -`), sans créer de fichier permanent. Les trois fichiers Compose de la configuration locale A2 et les quatre fichiers d'environnement utilisés sont conservés. `config --quiet` vérifie la validité de la configuration sans en afficher le contenu résolu ; il ne prouve pas à lui seul l'isolation effective. La recréation vise uniquement `server-dev` : ni Medusa ni PostgreSQL ne sont recréés, aucune reconstruction d'image, aucun téléchargement d'image ni paiement n'est demandé. Les protections existantes doivent rester en place ; ne jamais transposer cette surcharge à `server-prod` ou à la production.
+
+**Résultat observé le 18/11/2026 :** `Container ecom-modern-dockerise-server-dev-1 Started` (1,2 s). La recréation ciblée d'Express est réussie. En cas d'erreur lors d'une prochaine utilisation, arrêter et analyser le diagnostic plutôt que relancer à l'identique.
+
+**Validation fonctionnelle obtenue le 18/11/2026 :** après actualisation du formulaire sur `http://127.0.0.1:5000` et remplissage des champs requis, le message d'indisponibilité a disparu et le bouton « Passez Commande » est redevenu actif. L'achat invité nº 44 de 95 € a ensuite confirmé le fonctionnement du Checkout et de la première consultation de la commande, avec le panier vidé (voir § 16.19). La commande de recréation réussie ne constituait pas à elle seule cette preuve : c'est le parcours navigateur ultérieur qui l'a apportée.
+
+**Limite constatée le 18/11/2026 :** une recréation ultérieure d'Express sans cette surcharge pouvait perdre l'autorisation temporaire. Ne pas régénérer les secrets, ne pas relancer les contrôles déjà concluants sans fait nouveau et ne pas considérer cette procédure comme une ouverture permanente du paiement invité. L’évolution durable des scripts a ensuite été approuvée et mise en œuvre le 20/11/2026 ; voir § 16.20.
+
+### 16.19 Validation du parcours d’achat invité du 18/11/2026
+
+**Environnement :** infrastructure réelle locale du projet (Express, MedusaJS principal, PostgreSQL principal `medusa`), sous configuration A2 ; Stripe en mode test. Il ne s'agit pas du laboratoire A2 jetable (voir § 15.15). Les achats de test créent des données persistantes, mais ne débitent pas d'argent réel.
+
+#### 16.19.1 Premier achat invité : commande nº 43
+
+Le 18/11/2026, un achat invité de **109 €** (Shoreline Coach Jacket, Bleu océan / M, 99 € + livraison Express 10 €) a créé la commande nº 43. Le paiement est `Captured`, le webhook a retourné HTTP 200, le stock est `Allocated` et la commande figure dans Medusa Admin. Le retour navigateur affichait cependant « Payment confirmation or guest order access is unavailable. Your cart has been preserved. » ; le premier accès invité n'a pas abouti. Le journal Medusa contenait `First-access HTTP=503` sur `/internal/guest/first-access`.
+
+Le diagnostic des rapports Codex nº 135 à 137 a identifié un défaut concret : `listen-a2-checkout.ps1 -SynchronizeSecret` recréait Medusa sans `compose.guest-local.yaml` et sans le fichier protégé `guest-local.env`. Le contrôle local a confirmé l'absence de la surcharge et des deux secrets examinés après `loadEnv`. Le message `SIGNATURE_CONFIG_MATCH=True` ne portait que sur la signature Stripe, pas sur les secrets invités. Le lien avec le HTTP 503 est fortement étayé par ces constats.
+
+La commande nº 43 n'a pas été réparée ni rejouée : l'utilisateur avait quitté sa page de retour et son panier était ensuite vide. La reprise conditionnelle du premier accès n'a pas été tentée ; un nouvel achat test a été expressément autorisé pour valider le parcours normal.
+
+#### 16.19.2 Corrections et validation en conditions normales
+
+- **Rapport nº 138 — `A2-GUEST-CORRECTION-01` :** correction de `listen-a2-checkout.ps1` pour préserver la surcharge invitée, les fichiers protégés et les protections d'isolation lors de la synchronisation ; refus des configurations ambiguës ou discordantes. Les cinq groupes de tests ciblés et les tests existants de synchronisation ont réussi. Les fichiers modifiés rapportés sont le script, `listen-a2-checkout.test.ps1` et `experiments/pay-isolation/README.md`.
+- **Rapport nº 139 — `A2-GUEST-CORRECTION-02` :** adaptation de `Test-GuestCompose` dans `guest-local-operations.ps1` : le port 5228 peut être absent ou exclusivement publié en `127.0.0.1:5228:5173`, tandis que `127.0.0.1:9000:9000` reste obligatoire. Publications supplémentaires, externes et doublons refusés ; contrôle après recréation aligné sur les ports acceptés. Deux configurations acceptées et dix-neuf refusées lors des tests ciblés ; test de synchronisation de l'écouteur également réussi. Les autres fichiers modifiés rapportés sont `guest-local-preflight.test.ps1` et `experiments/pay-isolation/README.md`. Le fichier `compose.guest-local.yaml` et sa surcharge `ports: !override` ont été conservés.
+
+**Port 5228 :** le 17/11/2026, les tentatives de réservation sur `127.0.0.1` avaient échoué. La ligne a été volontairement commentée pour l'essai local, car Vite HMR (actualisation à chaud de l'Admin en développement) n'était pas indispensable à l'achat. Le problème de réservation reste contourné, non résolu ; la correction du contrôle, elle, a été validée. Le port ne doit pas être rouvert sur toutes les interfaces pour faire passer le contrôle.
+
+Les deux rapports indiquaient que le contrôle Git final de Codex était bloqué par la protection de propriété du dépôt et qu'aucun réglage Git n'avait été modifié. Les tests ciblés ne remplacent pas les validations réelles suivantes, exécutées manuellement sur le PC :
+
+| Contrôle local | Résultat observé |
+| --- | --- |
+| Réactivation `activate-a2-local.ps1 -GuestStep5` | `GUEST_STEP_5=SUCCESS`, `GUEST_RECREATION_AND_LOOPBACK_PUBLICATIONS=SUCCESS`, contrôles techniques et santé réussis |
+| Synchronisation `listen-a2-checkout.ps1 -SynchronizeSecret` | `A2_SIGNING_SECRET_SYNC=SUCCESS ACCOUNT_MATCH=True BACKEND_HEALTH=SUCCESS` |
+| Diagnostic `-DiagnoseOnly` | `CLI_MATCHES_BACKEND=True`, `COMPOSE_MATCHES_BACKEND=True`, `CLI_MATCHES_COMPOSE=True` |
+| Présence effective des quatre secrets invités après recréation et chargement Medusa | `present=true`, `distinct=true`, `preserved_after_load=true` (présence, longueur, distinction et absence de remplacement par `loadEnv`, sans révélation des valeurs) |
+| Démarrage normal du script d'écoute | `A2_CHECKOUT_LISTENER=READY SIGNATURE_CONFIG_MATCH=True` |
+| Réactivation ciblée du paiement invité dans Express (§ 16.18.5) | Recréation réussie, message d'indisponibilité disparu et bouton de commande réactivé |
+
+À cette date, la dernière opération restait une activation temporaire et non une modification durable du lanceur. Elle ne doit pas être généralisée à la production. La procédure a depuis été remplacée par la correction du 20/11/2026 (§ 16.20).
+
+#### 16.19.3 Achat invité réussi : commande nº 44
+
+Le 18/11/2026 à 19 h 52, le parcours normal a abouti depuis `http://127.0.0.1:5000` sans connexion à un compte client. La vidéo du retour montre « PAYMENT ACCEPTED », « Thank you for your order », `Order #44`, le récapitulatif du produit et le total de 95 €. Les captures du terminal, de Medusa Admin et du panier complètent la preuve.
+
+| Élément | Résultat constaté |
+| --- | --- |
+| Produit | Utility City Cargo — DS-UCC-OLIV-M — Olive / M — quantité 1 |
+| Sous-total / livraison Standard / taxes / remise | 95,00 € / 0,00 € / 0,00 € / 0,00 € |
+| Total payé / restant dû | 95,00 € / 0,00 € |
+| Stripe et webhook | Mode test ; `A2_CHECKOUT_DELIVERY http=200` |
+| Commande Medusa | nº 44, `Captured`, un paiement de 95,00 € affiché |
+| Stock | `Allocated` : article réservé |
+| État sur la confirmation | `Pending` ; paiement `Captured` ; expédition `Not_fulfilled` |
+| Coordonnées | Contact, livraison et facturation présents dans Medusa Admin ; aucune donnée personnelle reproduite ici |
+| Première consultation invitée | Récapitulatif de la commande affiché après retour Stripe |
+| Panier après achat | Vide, confirmé par capture |
+
+`Not fulfilled` est normal : le commerçant n'a pas encore préparé ni expédié la commande. L'absence de Customer affiché dans la liste des commandes ne prouve pas l'absence d'un enregistrement Customer interne ; le scénario a été réalisé sans connexion à un compte. L'affichage de la confirmation établit le fonctionnement de la première consultation dans ce scénario, pas la réussite de tous les cas de sécurité, de révocation, d'expiration ou de reprise ultérieure.
+
+| Contrôle | Commande nº 43 | Commande nº 44 |
+| --- | --- | --- |
+| Montant | 109 € | 95 € |
+| Paiement capturé | Oui | Oui |
+| Webhook HTTP 200 | Oui | Oui |
+| Création de l'Order et réservation de stock | Oui | Oui |
+| Retour sur le storefront | Oui | Oui |
+| Confirmation de commande et premier accès invité | Échec | Réussis |
+| Panier ensuite vide | Constaté après retour au formulaire | Confirmé après achat |
+
+**Conclusion : le parcours normal d'achat invité est validé en conditions normales sur l'infrastructure réelle locale du projet, avec Stripe en mode test.** Les corrections de configuration ont été revalidées sur les services principaux et le défaut de retour rencontré pour la nº 43 ne s'est pas reproduit pour la nº 44.
+
+#### 16.19.4 Limites et travaux différés
+
+- La réservation du port 5228 reste contournée par sa désactivation temporaire ; ne pas considérer le problème Windows résolu.
+- Au 18/11/2026, le message persistant « Updating delivery method... » était un défaut d'affichage d'état probable, déjà observé lors d'un achat réussi et volontairement différé ; la cause technique n'avait alors pas été démontrée. Il signifie « mise à jour en cours », et non « mode sélectionné ». **Actualisation du 20/11/2026 :** la cause a été identifiée, la correction appliquée et validée visuellement en mode connecté et invité (voir § 16.21.2).
+- Au 18/11/2026, l'activation temporaire d'Express pouvait être perdue lors d'une nouvelle recréation sans la surcharge du § 16.18.5. La correction du 20/11/2026 remplace cette surcharge par une autorisation locale explicite, conservée au redémarrage du même conteneur ; aucune ouverture publique n’est autorisée (voir § 16.20).
+- Les e-mails transactionnels et liens de consultation par Resend restent à intégrer. Les protections Customer, la commande historique nº 40, les autres validations A2/PAY et les conditions d'ouverture publique restent à préserver et à traiter dans leurs périmètres respectifs. La restauration complète de la sauvegarde reste non validée.
+
+Ce bilan valide un scénario fonctionnel normal, pas l'ensemble d'A2, des cas de reprise ou de compensation ni la mise en production. Aucun nouveau test ou changement n'est prescrit sur la seule base de cette mise à jour documentaire.
+
+### 16.20 Reprise quotidienne de l’infrastructure réelle locale — validation du 20/11/2026
+
+Cette procédure concerne les conteneurs principaux Express, Medusa et PostgreSQL et le relais Stripe CLI en mode test, **pas le laboratoire A2 jetable ni la production**.
+
+#### 16.20.1 Diagnostic des deux blocages de reprise
+
+Le 20/11/2026, le démarrage de `listen-a2-checkout.ps1` a refusé une discordance de signature (`STRIPE_SIGNING_SECRET_MISMATCH`). Le mode `-DiagnoseOnly` a ensuite échoué avec `Unrecognized Compose configuration; synchronization refused.` à la ligne 60. Le diagnostic Astra `A2-LOCAL-RESTART-DIAGNOSTIC-01` (rapport nº 140) a distingué deux causes :
+
+- **Refus Compose :** les métadonnées de Medusa contenaient les trois fichiers attendus (`compose.yaml`, `compose.a2-local.yaml`, `compose.guest-local.yaml`), mais Express présentait un quatrième élément `-`, hérité de la surcharge transmise par PowerShell le 18 novembre. Le lanceur exige la liste exacte et ordonnée des fichiers et ne peut pas reproduire le contenu de cette surcharge. Le refus est une protection, qu’il fallait conserver.
+- **Perte de l’autorisation Express lors d’une recréation :** la surcharge invitée fixait l’origine locale dans les deux services mais n’activait le drapeau de paiement invité que dans Medusa. La recréation d’Express ne reproduisait pas la configuration temporaire autorisée.
+- **Signature Stripe :** le lanceur normal vérifie la concordance entre Stripe CLI et Medusa indépendamment de la liste Compose d’Express. Le refus du diagnostic et la discordance de signature sont donc deux problèmes distincts.
+
+L’utilisateur a choisi l’option A d’Astra : conserver les trois fichiers Compose et ajouter une autorisation explicite au lanceur, plutôt qu’ajouter un quatrième fichier ou activer systématiquement le paiement invité avec `-GuestStep5`.
+
+#### 16.20.2 Correction et nouvelle autorisation explicite
+
+Sol a implémenté `A2-LOCAL-RESTART-CORRECTION-01`. Fichiers rapportés modifiés : `compose.guest-local.yaml`, `activate-a2-local.ps1`, `guest-local-operations.ps1`, `listen-a2-checkout.ps1`, `guest-local-preflight.test.ps1`, `listen-a2-checkout.test.ps1` (scripts et tests sous `experiments/pay-isolation/`), `README.md` et § 16.18.5 de ce document.
+
+Depuis la racine du dépôt, lorsque l’infrastructure réelle locale est disponible et que l’autorisation d’essai a été donnée :
+
+```powershell
+& .\experiments\pay-isolation\activate-a2-local.ps1 -GuestCheckout Enable
+```
+
+Pour fermer explicitement les nouveaux paiements invités :
+
+```powershell
+& .\experiments\pay-isolation\activate-a2-local.ps1 -GuestCheckout Disable
+```
+
+Utilisées seules, ces options recréent uniquement `server-dev` avec les trois fichiers reconnus. Express est fermé par défaut ; les valeurs ambiguës héritées du shell sont refusées. Les conditions `NODE_ENV=development`, `MVDW_GUEST_CHECKOUT_ENABLED=local-a2` et `MVDW_GUEST_ORDER_ORIGIN=http://127.0.0.1:5000` sont contrôlées avant et après recréation pour l’autorisation. Le lanceur rapporte l’état effectif `GUEST_CHECKOUT=ENABLED` ou `GUEST_CHECKOUT=DISABLED`. Si `-GuestStep5` doit recréer un Express déjà autorisé, un choix explicite `Enable` ou `Disable` est exigé. Le redémarrage du même conteneur conserve sa configuration.
+
+Les tests PowerShell ciblés ont réussi hors Docker Engine : ouverture et fermeture, remplacement de la surcharge temporaire, refus d’une surcharge inconnue, détection d’un mauvais état après recréation, compatibilité Stripe et démarrage du lanceur. La synchronisation reste limitée à Medusa. Les protections de boucle locale, de secrets, de persistance et de fermeture de `server-prod` sont conservées ; la publication 5228 reste temporairement désactivée. Aucun nouveau paiement ni accès à Docker Engine n’a été effectué par Codex.
+
+#### 16.20.3 Résultats réels du 20/11/2026
+
+| Contrôle | Résultat observé sur le PC |
+| --- | --- |
+| Activation explicite `-GuestCheckout Enable` | `GUEST_CHECKOUT=ENABLED` |
+| Recréation ciblée d’Express | Identifiants Medusa et PostgreSQL inchangés (`True`, `True`) ; trois fichiers Compose reconnus, sans tiret supplémentaire |
+| Configuration Express | `development=true`, `guestEnabled=true`, `originCorrect=true` |
+| Diagnostic Stripe rétabli | `CLI_MATCHES_BACKEND=False COMPOSE_MATCHES_BACKEND=True CLI_MATCHES_COMPOSE=False` |
+| Synchronisation contrôlée | `A2_SIGNING_SECRET_SYNC=SUCCESS ACCOUNT_MATCH=True BACKEND_HEALTH=SUCCESS` |
+| Démarrage normal de l’écouteur | `A2_CHECKOUT_LISTENER=READY SIGNATURE_CONFIG_MATCH=True` |
+| Arrêt `stop` des trois conteneurs | `Stopped` pour Express, Medusa et PostgreSQL |
+| Redémarrage `start` | PostgreSQL `Healthy`, Express et Medusa `Started` ; conteneurs existants conservés ; ports locaux 5000, 9000 et 5432 |
+| Santé Medusa | Première requête trop précoce (conteneur actif depuis moins d’une seconde), puis `/health` répond `OK` sans nouveau redémarrage |
+| Autorisation invitée après redémarrage | Les trois conditions Express sont toujours `true` |
+| Relance normale de Stripe CLI | `A2_CHECKOUT_LISTENER=READY SIGNATURE_CONFIG_MATCH=True`, sans nouvelle synchronisation |
+| Reprise après veille prolongée du PC, le même jour | L’utilisateur a confirmé le redémarrage des conteneurs et de l’écouteur ; la capture confirme `A2_CHECKOUT_LISTENER=READY SIGNATURE_CONFIG_MATCH=True`, sans nouvelle synchronisation signalée |
+
+Le diagnostic Stripe prouve que Compose et Medusa concordaient alors que la CLI annonçait un secret différent. L’utilisateur n’a ni relancé `stripe login`, ni volontairement changé de compte ou de configuration depuis le 18 novembre. La synchronisation a rétabli la concordance et confirmé le compte, mais **la cause historique du changement de secret reste inconnue**. Le cycle d’arrêt et de redémarrage du 20 novembre n’a pas reproduit le problème. La reprise après une veille prolongée le même jour a ensuite réussi. Ces observations ne démontrent pas encore le comportement après une interruption de plusieurs jours et ne permettent pas d’identifier la cause historique de la divergence.
+
+#### 16.20.4 Procédure quotidienne validée : arrêt et reprise
+
+**Avant une absence ou une veille prolongée du PC :**
+
+1. Terminer l’écouteur Stripe dans son terminal avec `Ctrl+C`.
+2. Depuis la racine du dépôt, arrêter les trois conteneurs :
+
+```powershell
+docker --context desktop-linux compose --project-name ecom-modern-dockerise -f compose.yaml stop server-dev medusa postgres
+```
+
+3. Attendre les trois statuts `Stopped`. Le PC peut alors être mis en veille prolongée ; Docker Desktop et VS Code n’ont pas besoin d’être fermés. Conserver le Pont ChatGPT–Codex en pause lorsqu’il n’est pas utilisé.
+
+`stop` arrête les conteneurs sans les supprimer : leur configuration et le volume PostgreSQL persistent. Ne pas utiliser `down` pour cette pause quotidienne, et ne jamais utiliser `down -v` pour conserver les données.
+
+**À la reprise, lorsque Docker Engine est disponible :**
+
+```powershell
+docker --context desktop-linux compose --project-name ecom-modern-dockerise -f compose.yaml start postgres medusa server-dev
+docker --context desktop-linux compose --project-name ecom-modern-dockerise -f compose.yaml ps
+```
+
+Attendre que PostgreSQL soit sain, que les trois services soient démarrés et que Medusa ait terminé son initialisation. Puis contrôler sa disponibilité :
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:9000/health
+```
+
+Résultat attendu : `OK`. Si la requête intervient trop tôt, laisser Medusa terminer son démarrage avant de la refaire ; ne pas recréer les conteneurs pour ce seul délai.
+
+Dans un terminal PowerShell à conserver ouvert pendant les essais, lancer ensuite :
+
+```powershell
+& .\experiments\pay-isolation\listen-a2-checkout.ps1
+```
+
+Résultat attendu : `A2_CHECKOUT_LISTENER=READY SIGNATURE_CONFIG_MATCH=True`. Il n’est pas nécessaire de réactiver le paiement invité, de relancer `-GuestStep5` ou de synchroniser Stripe à chaque reprise. `-GuestStep5` est une procédure de mise en service/reconfiguration qui prépare une image et recrée les services ; ce n’est pas une commande quotidienne de démarrage. Si un conteneur manque, interrompre la reprise avant toute recréation.
+
+**En cas de nouvelle discordance Stripe uniquement :**
+
+```powershell
+& .\experiments\pay-isolation\listen-a2-checkout.ps1 -DiagnoseOnly
+```
+
+Interpréter les trois correspondances avant toute écriture. Si Compose et Medusa concordent mais pas la CLI, vérifier le contexte du compte et utiliser, lorsque le diagnostic le justifie, la procédure protégée `-SynchronizeSecret`. Ne pas la lancer préventivement. Elle peut recréer Medusa ; elle ne doit pas modifier l’autorisation Express. Après réussite, relancer normalement l’écouteur. Si le diagnostic refuse la configuration, ne pas contourner les protections et ne pas répéter une opération identique sans fait nouveau.
+
+**Portée du bilan :** correction de l’autorisation Express et procédure quotidienne `stop` / `start` validées en conditions locales le 20/11/2026, y compris une reprise après veille prolongée le même jour. Aucune nouvelle commande test n’a été créée ; la validation fonctionnelle nº 44 du 18 novembre reste acquise. La cause historique de la discordance Stripe, la fermeture explicite sur les conteneurs réels (testée hors Docker Engine), la réservation du port 5228, les autres scénarios A2/PAY et les conditions d’ouverture publique restent distincts. Le défaut « Updating delivery method... » a été corrigé et validé ultérieurement le même jour (§ 16.21.2). Aucun commit ne suit immédiatement cette mise à jour.
+
+---
+
+### 16.21 Avancement de A2-OPERATIONNEL-01 au 20/11/2026 et clôture locale restant à réaliser
+
+Ce bilan actualise la feuille de route de la phase A, chantier A2 (notamment PAY-01/PAY-02), après les validations du 18 et du 20 novembre. Il conserve les preuves historiques dans leurs périmètres respectifs. **Le laboratoire A2, l'infrastructure réelle locale et la future production restent trois environnements distincts** (§ 15.15).
+
+#### 16.21.1 Avancement des étapes 1 à 6
+
+| Étape | Situation au 16/11/2026 (avant la mise en service de l'étape 5) | Situation au 20/11/2026 |
+| --- | --- | --- |
+| R6.4 — laboratoire PostgreSQL/Medusa | Validations ciblées acquises | Validations conservées : laboratoire réutilisable, scénarios ciblés, isolation et nettoyage. |
+| Paiement invité et compensation | Scénarios isolés validés | Validations conservées ; elles ne clôturent pas l'ensemble des scénarios financiers. |
+| Accès sécurisé aux commandes invitées | Jetons, cookies, consultations et révocation validés en laboratoire | Première consultation de la commande nº 44 réussie sur le site local ; autres preuves acquises conservées. |
+| Limitations anti-abus | Code porté et canal interne validé avec PostgreSQL jetable | Intégration technique locale validée à l'étape 5. |
+| Intégration Express/Medusa | Préparation inactive terminée | Intégration opérationnelle locale ; véritables routes HTTP raccordées dans le périmètre testé. |
+| Achat invité Stripe en mode test sur le site local | Non réalisé | Commande nº 44 validée le 18/11/2026. |
+| PAY-03 / Resend | À réaliser | Toujours à réaliser. |
+
+**Progression de la mission `A2-OPERATIONNEL-01` :**
+
+| Étape | État au 20/11/2026 | Périmètre |
+| --- | --- | --- |
+| 1 à 4 — Construction et tests des mécanismes | Terminées | Préparation et validations ciblées ; voir § 15.14.11 et § 16.17. |
+| 5 — Mise en service technique locale | Validée le 16/11/2026 | Configuration des services, objets PostgreSQL et protections du canal interne ; voir § 15.14.12 et § 16.18. |
+| 6.1 — Terminer les branchements | Terminée | Raccordement du Checkout invité, du retour Stripe et de la consultation sécurisée ; paiement fermé par défaut. |
+| 6.2 — Vérifier les changements | Validation ciblée acquise | Le bilan de progression du 17/11 est conservé ; cette validation ne constitue pas une réussite de toutes les suites du projet. |
+| 6.3 — Premier achat invité Stripe | Validée le 18/11/2026 | Après autorisation, achat en mode test sur l'infrastructure réelle locale ; commande nº 44 de 95 €, paiement capturé, webhook HTTP 200, stock alloué, confirmation et première consultation affichées, panier vidé (§ 16.19). |
+| 6.4 — Verrouillage et bilan | **Approuvée le 20/11/2026 ; à exécuter et à valider** | Fermer les nouvelles entrées de paiement invité, vérifier le refus et préserver la finalisation et l'accès autorisé des commandes existantes. |
+
+Les étapes 1 à 5 et les sous-étapes 6.1 à 6.3 ne sont pas à recommencer sans fait nouveau. La réussite de l'achat normal n'est pas une preuve de toutes les situations d'incident ou de reprise. La fermeture locale prévue en 6.4 n'a pas encore été exécutée au moment de ce bilan.
+
+#### 16.21.2 Corrections ciblées du Checkout validées le 20/11/2026
+
+Après la reprise réussie de l'infrastructure réelle locale (y compris après veille prolongée, § 16.20), deux corrections fonctionnelles ciblées ont été réalisées sans nouveau paiement Stripe :
+
+| Référence | Modification et cause | Validation |
+| --- | --- | --- |
+| `CHECKOUT-DELIVERY-STATUS-01` | Dans `public/js/checkout.js` (ligne 263 au rapport), le chemin de succès réactivait les commandes du formulaire sans effacer le texte « Updating delivery method... » lorsque le paiement était disponible. Le texte est maintenant effacé après actualisation réussie du panier. Les erreurs, l'avis d'indisponibilité du paiement invité et la protection contre les sélections concurrentes sont conservés. | **5 tests ciblés** réussis avec réponses simulées, puis validation visuelle confirmée par l'utilisateur en mode connecté et invité, lors du changement de livraison. |
+| `CHECKOUT-CART-READONLY-01` | Décision utilisateur : « Your Cart » sur la page Checkout devient un récapitulatif non modifiable ; retrait de la croix de suppression et des boutons `+` et `−`, conservation des images, produits, caractéristiques, quantités et prix. Les commandes d'édition et le déplacement vers la Wishlist restent sur la page Panier. Une incohérence de suppression avait été soupçonnée une fois, sans reproduction : aucun diagnostic de ce comportement n'a été entrepris. | **9 tests ciblés** réussis d'après le rapport Codex, couvrant les deux parcours, les commandes d'édition de la page Panier et le message de livraison. Le scénario Playwright F-05 a été adapté mais n'a pas été exécuté. Les captures et la confirmation utilisateur valident visuellement le récapitulatif en lecture seule dans les deux parcours. |
+
+Les deux nombres de tests correspondent aux bilans respectifs et ne sont pas additionnés comme des tests distincts. Aucun nouveau test complet Playwright ni nouvel achat n'a été demandé pour ces corrections. Elles ne modifient pas les décisions financières ou les protections A2. Aucun changement CSS supplémentaire n'est prévu dans ce chantier ; le travail sur la mise en page sera repris dans le chantier responsive, conformément à la décision de l'utilisateur.
+
+#### 16.21.3 Étape 6.4 : verrouillage et bilan
+
+**Objectif approuvé le 20/11/2026 :** clôturer la période d'essai du paiement invité local en empêchant les nouveaux démarrages de paiement invité, sans supprimer les mécanismes de paiement, de finalisation, d'accès ou de sécurité. La fermeture ne doit notamment pas annuler une transaction déjà engagée ni invalider un accès légitime à une commande existante.
+
+##### Pourquoi verrouiller les nouveaux paiements sans interrompre ceux déjà engagés ?
+
+**Métaphore de la caisse du supermarché :** imaginons que nous fermions une caisse aux nouveaux clients. Les transactions déjà engagées doivent néanmoins pouvoir se terminer, et les clients ayant payé doivent conserver l'accès à leur justificatif d'achat. C'est exactement l'objectif du verrouillage.
+
+Il faut distinguer deux situations complémentaires.
+
+**1. Le client interrompt sa navigation après avoir payé.**
+
+Un client invité valide son paiement sur Stripe, puis ferme son navigateur, perd sa connexion ou éteint son ordinateur avant de revenir sur le storefront. Même s'il ne revient jamais sur la boutique après son paiement, sa commande doit pouvoir être correctement finalisée. Le backend ne doit pas dépendre du retour du navigateur : c'est le rôle du webhook Stripe (notification envoyée de serveur à serveur, voir § 16.2 et § 16.9).
+
+```text
+Client invité valide son paiement sur Stripe
+                  |
+          +-------+--------+
+          |                |
+          v                v
+Navigateur du client      Stripe envoie le webhook signé
+fermé / PC éteint                  |
+          |                        v
+          |                 Backend Medusa
+          |                        |
+          |                 Vérification du paiement
+          |                        |
+          |                 Création de la commande
+          |                 et allocation du stock
+          |                        |
+          |                        v
+          |                 PostgreSQL : enregistrement
+          |
+          +-- Le retour du navigateur n'est pas nécessaire
+              à la finalisation serveur.
+```
+
+Ce schéma représente le comportement attendu lorsque le paiement est confirmé et que les services nécessaires fonctionnent. En cas d'incident serveur, les mécanismes de reprise et de compensation A2 restent nécessaires. Un paiement non confirmé ne doit pas provoquer la création d'une commande. Il s'agit ici de l'ordinateur du **client**, pas du PC qui héberge notre infrastructure réelle locale : pendant un essai local, Medusa, PostgreSQL et le relais Stripe CLI doivent rester disponibles pour traiter les événements.
+
+**2. Le commerçant désactive les nouveaux paiements invités.**
+
+Imaginons qu'un client soit déjà sur la page de paiement hébergée par Stripe au moment où l'accès aux nouveaux paiements invités est fermé. Le verrouillage doit empêcher de nouveaux démarrages de paiement, mais ne doit pas interrompre les transactions légitimement engagées avant cette fermeture.
+
+| Situation du client invité | Comportement attendu après verrouillage |
+| --- | --- |
+| Remplit encore le formulaire Checkout, sans session Stripe déjà engagée | Impossible de démarrer un nouveau paiement invité ; refus côté serveur. |
+| Possède une session Stripe légitime déjà engagée et encore valable | Le traitement de cette transaction reste possible, sous réserve des contrôles existants. |
+| Vient de payer et le paiement est confirmé par Stripe | La commande doit pouvoir être finalisée côté serveur. |
+| A fermé son navigateur ou éteint son PC après avoir payé | Le backend poursuit le traitement sans dépendre d'un retour navigateur. |
+| Souhaite consulter une commande précédente | L'accès sécurisé reste possible avec une autorisation valide, dans les limites de durée, de révocation et de sécurité prévues au § 16.15. |
+
+Les paiements des clients connectés doivent rester opérationnels. Le verrouillage des nouveaux paiements invités ne doit pas désactiver la réception des webhooks ni la finalisation des paiements déjà engagés.
+
+**3. Et si le client revient le lendemain ou utilise un autre appareil ?**
+
+C'est également l'objectif de **PAY-03 / Resend** : le client devra recevoir un e-mail transactionnel de confirmation contenant un lien sécurisé pour retrouver sa commande, même s'il a éteint son ordinateur ou changé d'appareil. L'envoi doit reposer sur la confirmation côté serveur, non sur le retour du navigateur. Ce mécanisme d'envoi et de consultation par lien reste à intégrer ; la réussite de la première consultation de la commande nº 44 ne prouve pas encore ce parcours ultérieur par e-mail.
+
+**4. Portée de la validation 6.4.**
+
+Ces situations décrivent les comportements à garantir, et non des résultats d'essais déjà obtenus après verrouillage. Certains mécanismes ont déjà été testés en laboratoire ; il faut examiner les preuves existantes avant de décider s'il manque un contrôle ciblé. La fermeture d'un navigateur client et le verrouillage des nouveaux paiements sont deux situations distinctes. Il n'est pas nécessaire de simuler toutes ces situations de nouveau ni d'effectuer un nouvel achat Stripe sans preuve manquante identifiée.
+
+**À retenir : désactiver les nouveaux paiements n'est pas désactiver le traitement des paiements.**
+
+Le moyen prévu est désormais disponible grâce à `A2-LOCAL-RESTART-CORRECTION-01` (§ 16.20). Depuis la racine du dépôt, avec les services principaux disponibles, dans un terminal PowerShell libre :
+
+```powershell
+& .\experiments\pay-isolation\activate-a2-local.ps1 -GuestCheckout Disable
+```
+
+Résultat attendu : `GUEST_CHECKOUT=DISABLED`. Cette option doit recréer uniquement Express avec les trois fichiers Compose reconnus, en conservant Medusa, PostgreSQL, les secrets et l'écouteur Stripe. La commande a été testée par simulation, mais son exécution sur les conteneurs principaux reste à valider.
+
+Critères de clôture prévus, sans refaire les validations acquises :
+
+- constater la fermeture effective sur l'infrastructure réelle locale ; vérifier que le Checkout invité ne permet plus de démarrer un nouveau paiement et que le verrouillage serveur est établi par les preuves pertinentes (le bouton désactivé ne suffit pas à prouver un refus serveur) ;
+- préserver le parcours Customer, les webhooks de confirmation, la finalisation des paiements déjà engagés et les accès invités autorisés ; examiner d'abord les preuves existantes sur ces points et ne compléter que celles qui sont réellement manquantes ;
+- établir le bilan de l'étape 6, avec les validations obtenues, les limites ouvertes et la distinction entre la clôture de cette mission locale et les critères globaux A2.
+
+**Aucun nouvel achat ni rejeu de webhook n'est requis à ce stade.** Si une preuve indispensable reste manquante, définir le contrôle ciblé nécessaire et ses conditions avant de l'exécuter ; toute nouvelle opération risquée ou hors périmètre nécessite un accord distinct. La commande nº 40 reste inchangée. Aucun accès public n'est autorisé par l'étape 6.4.
+
+Ce verrouillage concerne Express et le démarrage des nouveaux paiements invités ; il ne faut pas le confondre avec un arrêt de Medusa, une rotation des secrets, une suppression des tables ou une désactivation du canal interne. Une réouverture locale pour des essais futurs devra être explicitement autorisée (`-GuestCheckout Enable`, § 16.20.2).
+
+#### 16.21.4 État des fonctionnalités PAY et limites de la clôture
+
+| Fonctionnalité | Situation au 20/11/2026 |
+| --- | --- |
+| Achat Stripe Customer — commande nº 42 | Validation du parcours normal conservée. |
+| Séparation des Payment Collections après compensation | Validation ciblée conservée ; correction prospective, aucune réparation de la commande nº 40. |
+| PAY-01 — Paiement confirmé sans commande | Validations financières ciblées acquises ; clôture globale à confirmer. |
+| PAY-02 — Remboursements et reprises | Validations ciblées acquises ; suivi commerçant et autres critères restants à confirmer. |
+| PAY-04 — Protection des chemins de finalisation | Traitement protégé et webhook opérationnels ; clôture complète à confirmer. |
+| PAY-05 — Concurrence avec remboursements Medusa Admin | Preuve complète encore ouverte. |
+| Contrôles de stock invités | Scénarios isolés validés ; allocation confirmée pour la commande nº 44. |
+| Accès sécurisé aux commandes invitées | Première consultation réussie pour la commande nº 44 ; validations isolées conservées, notamment sur les sessions et la révocation. |
+| PAY-03 — Confirmation transactionnelle / Resend | E-mails transactionnels et liens de consultation à intégrer. |
+
+**L'étape 6.4 est la dernière sous-étape prévue de l'étape 6 et de la mission locale `A2-OPERATIONNEL-01`.** Sa validation permettra de clôturer cette mission dans son périmètre, mais ne démontrera pas automatiquement tous les critères du chantier A2. Il reste à examiner les critères ouverts PAY-01, PAY-02, PAY-04 et PAY-05 en s'appuyant sur les preuves déjà obtenues, sans imposer une nouvelle campagne complète. La feuille de route globale doit déterminer leur enchaînement exact et celui de PAY-03 ; le présent bilan ne crée aucun nouveau préalable ni ordre de réalisation non approuvé.
+
+L'ouverture publique du paiement invité constitue une décision séparée. PAY-03 / Resend, les conditions de sécurité des proxys et des réseaux partagés, les informations RGPD-01 et les autres validations requises avant ouverture restent à traiter conformément aux décisions existantes. La restauration complète de la sauvegarde n'a pas été validée ; la réservation du port 5228 reste contournée et la cause historique de la discordance Stripe inconnue. Ces limites ne sont pas effacées par la clôture locale et ne sont pas érigées en nouveaux préalables à 6.4 sans justification.
+
+**Point de reprise :** phase A → A2 → `A2-OPERATIONNEL-01` → **6.4 — Verrouillage et bilan**. Le Pont reste en pause ; la fermeture et les vérifications locales peuvent commencer sans nouvel appel Codex.
 
 ---
 

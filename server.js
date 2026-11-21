@@ -4,6 +4,7 @@ const admin = require("firebase-admin");
 const bcrypt = require("bcrypt");
 const path = require("path");
 const { GUEST_CART_COOKIE, signGuestCart, verifyGuestCart, getGuestCartId } = require("./guest-cart-proof");
+const { guestCheckoutEnabled } = require("./medusa/apps/backend/src/modules/guest-order-access/checkout-gate.cjs");
 const { resolveCartCustomerAuth } = require("./cart-customer-auth");
 const dotenv = require("dotenv");
 const { storefrontConfig, isStorefrontFeatureEnabled } = require("./public/js/storefront-features");
@@ -1606,7 +1607,7 @@ const checkoutContact = (cart, customer) => ({
 });
 
 const checkoutResponse = ({ cart, shippingOptions, paymentProviders = [], checkoutMode, customer }) => {
-  const checkoutPaymentAvailable = checkoutMode === "customer"
+  const checkoutPaymentAvailable = (checkoutMode === "customer" || (checkoutMode === "guest" && guestCheckoutEnabled()))
     && paymentProviders.some((provider) => provider.id === MEDUSA_STRIPE_CHECKOUT_PROVIDER_ID);
 
   return {
@@ -1829,7 +1830,7 @@ app.get("/medusa-checkout/:cartId", async (req, res) => {
     await assertCartInventoryAvailable(cart, token, guestProof);
     const [shippingOptions, paymentProviders] = await Promise.all([
       retrieveShippingOptions(cart.id, token, guestProof),
-      checkoutMode === "customer" ? retrievePaymentProviders(cart.region_id, token) : Promise.resolve([]),
+      checkoutMode === "customer" || guestCheckoutEnabled() ? retrievePaymentProviders(cart.region_id, token) : Promise.resolve([]),
     ]);
 
     return res.json(checkoutResponse({ cart, shippingOptions, paymentProviders, checkoutMode, customer }));
@@ -1849,7 +1850,7 @@ app.post("/medusa-checkout/:cartId/reset", async (req, res) => {
     await assertCartInventoryAvailable(updatedCart, token, guestProof);
     const [shippingOptions, paymentProviders] = await Promise.all([
       retrieveShippingOptions(updatedCart.id, token, guestProof),
-      checkoutMode === "customer" ? retrievePaymentProviders(updatedCart.region_id, token) : Promise.resolve([]),
+      checkoutMode === "customer" || guestCheckoutEnabled() ? retrievePaymentProviders(updatedCart.region_id, token) : Promise.resolve([]),
     ]);
 
     return res.json(checkoutResponse({
@@ -1859,6 +1860,13 @@ app.post("/medusa-checkout/:cartId/reset", async (req, res) => {
     console.error("Medusa checkout reset failed:", error.message);
     return sendCheckoutError(res, error);
   }
+});
+
+const prepareGuestStripeCheckout = require("./guest-checkout-prepared.cjs").createGuestStripeCheckoutPreparation({
+  requireCheckoutContext, updateMedusaCheckoutDetails, retrieveShippingOptions,
+  replaceMedusaCartShippingMethod, retrieveMedusaCart, assertCartInventoryAvailable,
+  buildStripeCheckoutProjection, fetchMedusaStore, stripeCheckoutUrl,
+  checkoutEmailForContext, checkoutAddress, retrievePaymentProviders,
 });
 
 app.post("/medusa-checkout/:cartId/stripe-checkout", async (req, res) => {
@@ -1873,9 +1881,10 @@ app.post("/medusa-checkout/:cartId/stripe-checkout", async (req, res) => {
   try {
     const { token, guestProof, customer, cart, checkoutMode } = await requireCheckoutContext(req, res, req.params.cartId);
     if (checkoutMode === "guest") {
-      const error = new Error("guest_checkout_payment_not_available");
-      error.status = 403;
-      throw error;
+      if (req.protocol !== "http" || req.get("host") !== "127.0.0.1:5000") {
+        return res.status(403).json({ error: "guest_checkout_payment_not_available" });
+      }
+      return res.json(await prepareGuestStripeCheckout(req, res, address));
     }
     const email = checkoutEmailForContext(req.body.email, customer);
     await fetchMedusaStore(`/store/carts/${encodeURIComponent(cart.id)}`, {

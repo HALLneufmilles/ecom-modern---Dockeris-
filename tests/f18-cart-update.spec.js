@@ -226,6 +226,7 @@ test("F-18 - files indépendantes conservent les rafales +, -, mixtes et sur deu
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   };
   const expectCartConsistency = async () => {
+    await page.waitForFunction(() => cartLineMutationQueues.size === 0);
     const cart = await page.evaluate(() => window.currentMedusaCart);
     const itemSubtotal = cart.items.reduce((sum, item) => sum + Number(item.total), 0);
     expect(cart.item_subtotal).toBe(itemSubtotal);
@@ -262,6 +263,7 @@ test("F-18 - files indépendantes conservent les rafales +, -, mixtes et sur deu
   await clickCenter(lineA.locator(".increment"));
   await clickCenter(lineA.locator(".increment"));
   await clickCenter(lineB.locator(".increment"));
+  await expect(lineB.locator(".decrement")).toBeEnabled();
   await clickCenter(lineB.locator(".decrement"));
   await expect(lineA.locator(".item-count")).toHaveText("4");
   await expect(lineB.locator(".item-count")).toHaveText("1");

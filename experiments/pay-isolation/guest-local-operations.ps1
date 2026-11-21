@@ -1,4 +1,4 @@
-# Loaded only by activate-a2-local.ps1 -GuestStep5. No standalone side effects.
+# Shared local guest operations. No standalone side effects.
 function Read-GuestContainer([string]$Id) {
     return (D ($docker+@('inspect','--format','{{json .}}',$Id)) | ConvertFrom-Json)
 }
@@ -52,16 +52,20 @@ function Initialize-GuestStep5 {
     $script:guestVolume=@($pg.Mounts | Where-Object Destination -eq '/var/lib/postgresql/data')
     if ($script:guestVolume.Count -ne 1 -or $script:guestVolume[0].Type -cne 'volume') { throw 'Expected PostgreSQL persistent volume required.' }
 }
-function Test-GuestCompose {
+function Test-GuestCompose([switch]$ExpressOnly) {
     $script:phase='guest-resolved-configuration'
     $expected=@{
         'server-dev'=@('127.0.0.1:5000:5000');'server-prod'=@('127.0.0.1:5001:5000')
-        postgres=@('127.0.0.1:5432:5432');medusa=@('127.0.0.1:5228:5173','127.0.0.1:9000:9000')
+        postgres=@('127.0.0.1:5432:5432');medusa=@('127.0.0.1:9000:9000')
     }
     $script:guestExpectedPorts=$expected
-    foreach ($name in $expected.Keys) {
+    foreach ($name in @($expected.Keys)) {
         $s=$resolvedConfig.services.$name
         $ports=@($s.ports | ForEach-Object { "$($_.host_ip):$($_.published):$($_.target)" } | Sort-Object)
+        # Optional local Admin publication; retain the resolved set for runtime checks.
+        if ($name -eq 'medusa' -and $ports -ccontains '127.0.0.1:5228:5173') {
+            $expected.medusa+=@('127.0.0.1:5228:5173')
+        }
         if (($ports -join ',') -cne (($expected[$name] | Sort-Object) -join ',')) { throw 'Local publication configuration refused.' }
         foreach ($key in $guestKeys.Keys) {
             $want=''
@@ -70,7 +74,7 @@ function Test-GuestCompose {
             if ($s.environment.PSObject.Properties.Name -contains $key) { $actual=[string]$s.environment.$key }
             if ($actual -cne $want) { throw 'Guest secret recipient mismatch.' }
         }
-        if ($guestBefore.ContainsKey($name)) {
+        if ($guestBefore.ContainsKey($name) -and (-not $ExpressOnly -or $name -eq 'server-dev')) {
             $prior=Get-GuestEnv $guestBefore[$name]
             foreach ($key in $prior.Keys) {
                 if ($key -notin @($guestKeys.Keys) -and $key -match 'SECRET|KEY|PASSWORD|DATABASE_URL|MVDW_PAY_|STRIPE_CHECKOUT_') {
@@ -89,6 +93,7 @@ function Test-GuestCompose {
         $resolvedConfig.volumes.($volume[0].source).name -cne $guestVolume[0].Name) { throw 'PostgreSQL volume would change.' }
     # Confirm all existing images needed for recreation are present before stopping anything.
     foreach ($name in @('postgres','server-dev','server-prod')) {
+        if ($ExpressOnly -and $name -ne 'server-dev') { continue }
         if ($guestBefore.ContainsKey($name)) {
             $image=''
             if ($resolvedConfig.services.$name.PSObject.Properties.Name -contains 'image') { $image=$resolvedConfig.services.$name.image }
@@ -99,7 +104,111 @@ function Test-GuestCompose {
     }
     Write-Output 'GUEST_STEP_5_4_CONFIGURATION=SUCCESS'
 }
+function Assert-GuestExpressCheckout($Environment,[string]$ExpectedFlag) {
+    if ($Environment['NODE_ENV'] -cne 'development' -or
+        $Environment['MVDW_GUEST_CHECKOUT_ENABLED'] -cne $ExpectedFlag -or
+        $Environment['MVDW_GUEST_ORDER_ORIGIN'] -cne 'http://127.0.0.1:5000') {
+        throw 'Express guest checkout configuration differs from the requested authorization.'
+    }
+}
+function Assert-GuestCheckoutCompose {
+    $express=@{}
+    foreach ($property in $resolvedConfig.services.'server-dev'.environment.PSObject.Properties) {
+        $express[$property.Name]=[string]$property.Value
+    }
+    Assert-GuestExpressCheckout $express $guestCheckoutFlag
+    foreach ($port in $resolvedConfig.services.'server-dev'.ports) {
+        if ($port.protocol -cne 'tcp') { throw 'Unexpected Express port protocol.' }
+    }
+    if ([string]$resolvedConfig.services.'server-prod'.environment.MVDW_GUEST_CHECKOUT_ENABLED -cne '') {
+        throw 'Production guest checkout authorization refused.'
+    }
+}
+function Get-GuestContainerPorts($Container) {
+    foreach ($port in $Container.HostConfig.PortBindings.PSObject.Properties) {
+        if ($port.Name -cnotmatch '^([0-9]+)/tcp$') { throw 'Unexpected local port protocol.' }
+        $target=$Matches[1]
+        foreach ($binding in $port.Value) { "$($binding.HostIp):$($binding.HostPort):$target" }
+    }
+}
+function Assert-GuestRecordedFiles($Container,[switch]$AllowStdinTransition) {
+    $label=$Container.Config.Labels.PSObject.Properties['com.docker.compose.project.config_files']
+    if (-not $label -or -not $label.Value) { throw 'Recorded local guest Compose files unavailable.' }
+    $files=@($label.Value.Split(',') | ForEach-Object {
+        if ($_.Trim() -ceq '-') { '-' } else { [IO.Path]::GetFullPath($_.Trim()) }
+    })
+    if (($files -join '|') -ieq ($composeFiles -join '|')) { return }
+    if ($AllowStdinTransition -and ($files -join '|') -ieq (($composeFiles+@('-')) -join '|')) { return }
+    throw 'Recorded local guest Compose files refused.'
+}
+function Invoke-GuestExpressCheckout {
+    $script:phase='guest-express-checkout-preflight'
+    $before=$guestBefore['server-dev']
+    Assert-GuestRecordedFiles $guestBefore.medusa
+    # Only the explicit Express recreation can replace the documented stdin overlay.
+    Assert-GuestRecordedFiles $before -AllowStdinTransition
+    $backendEnv=Get-GuestEnv $guestBefore.medusa
+    Assert-GuestExpressCheckout $backendEnv 'local-a2'
+    if ($backendEnv['MVDW_PAY_PROTECTION_ENABLED'] -cne 'true' -or
+        $backendEnv['STRIPE_CHECKOUT_ENVIRONMENT'] -cne 'test' -or
+        $backendEnv['STRIPE_API_KEY'] -cnotmatch '^(sk|rk)_test_' -or
+        $backendEnv['DATABASE_URL'] -cne $appUrl -or
+        $guestBefore.medusa.Config.Image -cne 'mvdw-a2-medusa:local') {
+        throw 'Existing protected local test backend required.'
+    }
+    $resolvedConfig=D ($compose+@('config','--format','json')) | ConvertFrom-Json
+    $service=$resolvedConfig.services.medusa
+    Test-GuestCompose -ExpressOnly | Out-Null
+    Assert-GuestCheckoutCompose
+    foreach ($name in $guestBefore.Keys) {
+        $actual=@(Get-GuestContainerPorts $guestBefore[$name] | Sort-Object)
+        if (($actual -join ',') -cne (($guestExpectedPorts[$name] | Sort-Object) -join ',')) {
+            throw 'Existing local publication mismatch.'
+        }
+    }
+    $beforeEnv=Get-GuestEnv $before
+    $expressConfig=$resolvedConfig.services.'server-dev'
+    foreach ($property in $expressConfig.environment.PSObject.Properties) {
+        if ($property.Name -in @('NODE_ENV','MVDW_GUEST_CHECKOUT_ENABLED')) { continue }
+        if ([string]$beforeEnv[$property.Name] -cne [string]$property.Value) {
+            throw 'Express settings outside guest checkout authorization would change.'
+        }
+    }
+    $script:phase='guest-express-checkout-recreation'
+    D ($compose+@('up','-d','--no-deps','--no-build','--pull','never','--force-recreate','server-dev')) | Out-Null
+    $id=(D ($compose+@('ps','--all','--quiet','server-dev'))).Trim()
+    $after=Read-GuestContainer $id
+    Assert-GuestRecordedFiles $after
+    if ($after.Id -ceq $before.Id -or -not $after.State.Running -or $after.Image -cne $before.Image -or
+        $after.Config.Labels.'com.docker.compose.project' -cne 'ecom-modern-dockerise' -or
+        $after.Config.Labels.'com.docker.compose.service' -cne 'server-dev' -or
+        (@(Get-GuestContainerPorts $after | Sort-Object) -join ',') -cne ($guestExpectedPorts['server-dev'] -join ',')) {
+        throw 'Express recreation not validated.'
+    }
+    $afterEnv=Get-GuestEnv $after
+    Assert-GuestExpressCheckout $afterEnv $guestCheckoutFlag
+    foreach ($property in $expressConfig.environment.PSObject.Properties) {
+        if ([string]$afterEnv[$property.Name] -cne [string]$property.Value) { throw 'Actual Express environment differs from resolved configuration.' }
+    }
+    $script:phase='guest-express-checkout-health'
+    for ($attempt=0;$attempt -lt 15;$attempt++) {
+        try {
+            $response=Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5000/' -TimeoutSec 3 -ErrorAction Stop
+            if ($response.StatusCode -eq 200) {
+                Write-GuestCheckoutState $afterEnv
+                return
+            }
+        } catch { }
+        Start-Sleep -Seconds 2
+    }
+    throw 'Express health not validated. Do not repeat blindly.'
+}
+function Write-GuestCheckoutState($Environment) {
+    $state=if ($Environment['MVDW_GUEST_CHECKOUT_ENABLED'] -ceq 'local-a2') { 'ENABLED' } else { 'DISABLED' }
+    Write-Output "GUEST_CHECKOUT=$state"
+}
 function Invoke-GuestStep5 {
+    Assert-GuestCheckoutCompose
     $script:phase='guest-local-recreation'
     # Recreate stopped prod too: docker start must not revive an old public binding.
     if ($guestBefore.ContainsKey('server-prod')) {
@@ -123,6 +232,7 @@ function Invoke-GuestStep5 {
         } | Sort-Object)
         if (($ports -join ',') -cne (($guestExpectedPorts[$name] | Sort-Object) -join ',')) { throw 'Actual local publication mismatch.' }
         $envMap=Get-GuestEnv $c
+        if ($name -eq 'server-dev') { Assert-GuestExpressCheckout $envMap $guestCheckoutFlag }
         foreach ($property in $resolvedConfig.services.$name.environment.PSObject.Properties) {
             if ([string]$envMap[$property.Name] -cne [string]$property.Value) { throw 'Actual service environment differs from resolved configuration.' }
         }
@@ -167,6 +277,6 @@ function Invoke-GuestStep5 {
     if (-not $result.Contains('GUEST_SIGNED_HTTP_BYTES_REPLAY_AND_BFF=SUCCESS')) { throw 'Signed HTTP runtime marker absent.' }
     Write-Output $result
     Write-Output 'GUEST_STEP_5=SUCCESS'
-    Write-Output 'GUEST_CHECKOUT=DISABLED_STEP_6_NOT_STARTED'
+    Write-GuestCheckoutState (Get-GuestEnv $guestAfter['server-dev'])
     Write-Output 'RESTORE_REHEARSAL=NOT_VALIDATED'
 }

@@ -3,6 +3,10 @@ import { GUEST_ORDER_ACCESS_MODULE } from "../../modules/guest-order-access"
 import { createPreparedInternalGuestHandler } from "../guest-internal-prepared"
 import { retrieveGuestOrderForAccessToken } from "../guest-order-access"
 import { createHmac } from "node:crypto"
+const { postgresLimiter } = require("../../modules/guest-order-access/exchange-limits.cjs")
+
+// Simulate only the pauses; exercise the real wait loop and composition.
+jest.mock("node:timers/promises", () => ({ setTimeout: jest.fn(async () => {}) }))
 
 jest.mock("../guest-order-access", () => ({ retrieveGuestOrderForAccessToken: jest.fn() }))
 jest.mock("../../modules/guest-order-access/internal-auth.cjs", () => ({
@@ -37,19 +41,26 @@ test("first access authenticates the cart proof and only releases a session, nev
   const previous = process.env.MVDW_GUEST_CART_SECRET
   process.env.MVDW_GUEST_CART_SECRET = "fictional-cart-proof-".repeat(3)
   try {
-    const first = jest.fn().mockResolvedValue({ orderId: "order_fixture", token: "private-access" })
+    const first = jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+      .mockResolvedValue({ orderId: "order_fixture", token: "private-access" })
     const exchange = jest.fn().mockResolvedValue({ token: "session-only" })
     const container = { resolve: (key: string) => key === ContainerRegistrationKeys.PG_CONNECTION ? {} : {
       firstGuestOrderAccess: first, exchangeGuestOrderAccessForSession: exchange,
     } } as any
     const handler = createPreparedInternalGuestHandler(container, "i".repeat(32), "p".repeat(32), "f".repeat(32))
+    const limiter = postgresLimiter.mock.results.at(-1).value
+    const take = jest.spyOn(limiter, "take")
     const payload = Buffer.from(JSON.stringify({ cartId: "cart_fixture", expiresAt: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")
     const signed = "v1." + payload
     const proof = signed + "." + createHmac("sha256", process.env.MVDW_GUEST_CART_SECRET).update(signed).digest("base64url")
     const request = (cartProof: string) => handler({ method: "POST", path: "/internal/guest/first-access", headers: {}, body: Buffer.from(JSON.stringify({ cartId: "cart_fixture", stripeSessionId: "cs_fixture", cartProof, clientIp: "192.0.2.1" })) })
     expect((await request("forged")).body.access).toBeNull()
     expect(first).not.toHaveBeenCalled()
+    take.mockClear()
     expect((await request(proof)).body.access).toEqual({ orderId: "order_fixture", session: { token: "session-only" } })
+    expect(first).toHaveBeenCalledTimes(3)
+    expect(take).toHaveBeenCalledTimes(1)
+    expect(exchange).toHaveBeenCalledTimes(1)
     expect(first).toHaveBeenCalledWith("cart_fixture", "cs_fixture", "f".repeat(32))
     expect(exchange).toHaveBeenCalledWith("order_fixture", "private-access")
   } finally {

@@ -119,16 +119,12 @@ test("guest Cart proof protects BFF and native Store Cart entry points", { timeo
   const collectionResponse = await request(medusa, "/store/payment-collections", {
     method: "POST", body: { cart_id: first.cart.id }, cookie: first.cookie, store: true,
   });
-  assert.equal(collectionResponse.status, 200);
-  const collectionId = (await collectionResponse.json()).payment_collection?.id;
-  assert.ok(collectionId);
-  assert.equal((await request(medusa, `/store/payment-collections/${encodeURIComponent(collectionId)}/payment-sessions`, {
-    method: "POST", body: { provider_id: "not-used-in-this-test" }, store: true,
-  })).status, 404);
-  const permittedSessionAttempt = await request(medusa, `/store/payment-collections/${encodeURIComponent(collectionId)}/payment-sessions`, {
-    method: "POST", body: { provider_id: "not-used-in-this-test" }, cookie: first.cookie, store: true,
-  });
-  assert.notEqual(permittedSessionAttempt.status, 404);
+  // A valid cart proof permits cart operations, but never opens the closed payment gate.
+  // Session guards are covered without creating a collection in guest-cart-access.unit.spec.ts.
+  assert.equal(collectionResponse.status, 403);
+  const collectionRefusal = await collectionResponse.json();
+  assert.equal(collectionRefusal.message, "guest_checkout_payment_not_available");
+  assert.equal(collectionRefusal.payment_collection, undefined);
   assert.equal((await request(medusa, `/store/shipping-options?cart_id=${encodeURIComponent(first.cart.id)}`, {
     store: true,
   })).status, 404);

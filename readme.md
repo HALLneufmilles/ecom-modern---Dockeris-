@@ -1,14 +1,25 @@
 # Projet e-commerce — Storefront + Medusa + PostgreSQL
 
-**Version : v2**  
-**Date de publication : 30/10/2026**
+**Version : v3**  
+**Date de publication : 21/11/2026**
 
 <a id="table-des-matieres"></a>
 
 ## Table des matières
 - [Suivi des modifications](#suivi-des-modifications)
 - [Utilisation quotidienne — à lire en premier](#utilisation-quotidienne)
-  - [Arbre de décision rapide](#arbre-decision-rapide)
+  - [1. Démarrer les conteneurs existants](#demarrage-quotidien)
+  - [2. Démarrer l’écouteur Stripe](#ecouteur-quotidien)
+  - [3. Chrome DevTools et Pont (si utilisés)](#debugging-chrome)
+    - [À quoi sert le Pont ChatGPT–Codex ?](#role-pont)
+    - [Activer le débogage à distance de Chrome](#activer-debugging)
+    - [Démarrer ou reprendre le Pont](#demarrer-pont)
+    - [Utiliser le Pont pendant une Mission](#utiliser-pont)
+    - [Mettre en pause ou arrêter le Pont et Chrome DevTools](#arreter-pont)
+  - [4. Pendant le développement](#developpement-quotidien)
+  - [5. Lancer les tests](#lancer-les-tests)
+  - [6. Arrêter le projet](#arret-quotidien)
+  - [7. Arbre de décision rapide](#arbre-decision-rapide)
 - [Identifiant de test](#identifiant-de-test)
 - [Documents du projet et localisation](#documents-du-projet)
 - [1. Qu'est-ce que Medusa ?](#medusa)
@@ -34,6 +45,8 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v3 | 21/11/2026 | 20/11/2026 — Consolidation de la procédure quotidienne validée, y compris après veille prolongée ; démarrage, santé Medusa, écouteurs Stripe, débogage à distance Chrome et rôle du Pont, commandes de démarrage/pause/reprise/arrêt et règles de transmission, arrêt, diagnostic Stripe et état du verrouillage invité (Express fermé, Medusa encore autorisé). Clarification des commandes génériques et des versions documentaires. Le double verrouillage approuvé reste à réaliser. | `Utilisation quotidienne`, `Documents du projet`, chapitres 3 à 8 et 10 à 14 (renvois et avertissements ciblés) |
+| v3 | 21/11/2026 | 20/11/2026 — Commandes de reprise de l’infrastructure réelle locale sous configuration A2 et autorisation explicite du paiement invité dans Express. Validation locale initialement en attente, désormais acquise pour la reprise et la transition Express (voir ligne précédente). | `Utilisation quotidienne` |
 | v2 | 30/10/2026 | Ajout des tests ciblés Phase A (Playwright, unitaires et intégrations) ; distinction entre simulation et PostgreSQL réel ; statut Checkout invité, procédure prudente de migration Medusa et mise à jour des références documentaires. | `Utilisation quotidienne — Lancer les tests`, `Documents du projet`, `Medusa`, `PostgreSQL`, `Stripe Checkout en local`, `Tests de non-régression`, `Pour aller plus loin` |
 | v1 | 09/10/2026 | Première version suivie : mise à jour de la référence Playwright à 35 scénarios déclarés, ajout de l’inventaire actuel des tests, ajout des identifiants de test et mise à jour des références vers la documentation Infrastructure actuelle. | `Utilisation quotidienne — Lancer les tests`, `Identifiant de test`, `Documents du projet et localisation`, `Tests de non-régression`, références Infrastructure |
 
@@ -47,80 +60,231 @@
 
 Cette section rassemble uniquement ce qu'il faut pour reprendre le projet, travailler, tester et l'arrêter sans devoir relire toute la documentation.
 
-### 1. Démarrer l'environnement de travail
+**Procédure de référence au 20/11/2026 : infrastructure réelle locale sous configuration A2.** Elle a été validée après un cycle `stop` / `start`, puis après une veille prolongée du PC. Elle ne concerne ni le laboratoire A2 jetable ni un déploiement public. Toutes les commandes de cette procédure se lancent dans PowerShell depuis la racine du projet, sauf indication contraire.
 
-Depuis la **racine du projet**, dans le dossier qui contient `compose.yaml` :
+<a id="demarrage-quotidien"></a>
 
-Si les conteneurs existent déjà et ont simplement été arrêtés avec `stop` :
+### 1. Démarrer les conteneurs existants
 
-```powershell
-docker compose start postgres medusa server-dev
-```
-
-Sinon :
+Ouvrir Docker Desktop si nécessaire et attendre que Docker Engine soit disponible. Dans un terminal VS Code, à la racine du projet :
 
 ```powershell
-docker compose up -d postgres medusa server-dev
+docker --context desktop-linux compose --project-name ecom-modern-dockerise -f compose.yaml start postgres medusa server-dev
+docker --context desktop-linux compose --project-name ecom-modern-dockerise -f compose.yaml ps
 ```
 
-Vérifier l'état :
+PostgreSQL doit être `Healthy`, Express et Medusa démarrés (`Started` / `Up`). Attendre que Medusa ait terminé son initialisation, puis exécuter **séparément** :
 
 ```powershell
-docker compose ps
+Invoke-RestMethod http://127.0.0.1:9000/health
 ```
 
-Accès utiles :
+Résultat attendu : `OK`. Si Medusa vient de démarrer et que la connexion échoue, attendre son initialisation avant de refaire le contrôle. Si l'erreur persiste, examiner les logs ; ne pas recréer les conteneurs pour un simple délai.
+
+Accès utiles sous configuration A2 :
 
 ```text
-Storefront :     http://localhost:5000
-Medusa :         http://localhost:9000
-Medusa health :  http://localhost:9000/health
+Storefront :     http://127.0.0.1:5000
+Medusa :         http://127.0.0.1:9000
+Medusa Admin :   http://127.0.0.1:9000/app
+Medusa health :  http://127.0.0.1:9000/health
 ```
 
-### 2. Si le backend Medusa a été modifié
+`start` réutilise les mêmes conteneurs et leur configuration enregistrée, notamment l'autorisation du paiement invité. Il ne reconstruit ni image ni conteneur. Si un conteneur manque, interrompre la reprise et identifier la configuration à restaurer. **Ne pas utiliser `up`, `up --build`, `-GuestStep5` ou `-SynchronizeSecret` comme commandes quotidiennes.** Les commandes Compose génériques des chapitres suivants ne suffisent pas à recréer la configuration A2.
 
-Le code backend Medusa n'est pas monté directement dans son conteneur. Après une modification qui doit être chargée dans l'image :
+<a id="ecouteur-quotidien"></a>
+
+### 2. Démarrer l’écouteur Stripe
+
+Pour le parcours Stripe Checkout A2 habituel (Customer ou invité en mode test), ouvrir un **terminal PowerShell distinct** à la racine du projet :
 
 ```powershell
-docker compose up -d --build medusa
+& .\experiments\pay-isolation\listen-a2-checkout.ps1
 ```
 
-Puis vérifier :
+Résultat attendu :
 
 ```text
-http://localhost:9000/health
+A2_CHECKOUT_LISTENER=READY SIGNATURE_CONFIG_MATCH=True
 ```
 
-### 3. Si le storefront / serveur Express a été modifié
+Laisser ce terminal ouvert pendant les essais et les traitements de paiement. L'écouteur relaye les événements Stripe vers `http://localhost:9000/hooks/stripe-checkout` (Medusa). Un webhook reçu avec HTTP 200 confirme sa réception/acceptation HTTP ; la création de la commande doit être appréciée séparément selon le scénario.
 
-Pour un changement qui nécessite explicitement de recharger le service :
+**Un seul écouteur Stripe à la fois.** Pour les tests spécifiques de l'ancien parcours PaymentIntent, arrêter d'abord l'écouteur A2 avec `Ctrl+C`. La route native distincte est `/hooks/payment/stripe` :
 
 ```powershell
-docker compose restart server-dev
+stripe listen --forward-to localhost:9000/hooks/payment/stripe
 ```
 
-Si la modification affecte l'image elle-même — `Dockerfile`, dépendance construite, version Node, etc. :
+Cette seconde commande est réservée à ce parcours spécifique, avec sa propre configuration de signature à vérifier avant le test. Elle n'est pas nécessaire pour un achat Checkout A2 ; ses protections ne sont pas toutes validées. L'ancienne commande de relais vers Express (`/stripe-checkout/webhook`) est conservée comme référence historique au chapitre 8, et ne doit pas être utilisée pour A2.
+
+**En cas de divergence constatée du secret Stripe uniquement** : arrêter tout écouteur actif, puis lancer le diagnostic :
 
 ```powershell
-docker compose up -d --build server-dev
+& .\experiments\pay-isolation\listen-a2-checkout.ps1 -DiagnoseOnly
 ```
 
-### 4. Tester un paiement Stripe en local
-
-Dans un terminal séparé :
+Le diagnostic affiche les correspondances `CLI_MATCHES_BACKEND`, `COMPOSE_MATCHES_BACKEND` et `CLI_MATCHES_COMPOSE`, sans afficher les secrets. Si Compose et Medusa concordent mais pas Stripe CLI, vérifier notamment le compte utilisé. Lorsque le diagnostic le justifie, après accord pour la recréation ciblée de Medusa :
 
 ```powershell
-stripe listen --forward-to http://127.0.0.1:5000/stripe-checkout/webhook
+& .\experiments\pay-isolation\listen-a2-checkout.ps1 -SynchronizeSecret
 ```
 
-Laisser Stripe CLI actif pendant tout le paiement de test.
+Résultat attendu : `A2_SIGNING_SECRET_SYNC=SUCCESS ACCOUNT_MATCH=True BACKEND_HEALTH=SUCCESS`. Relancer ensuite l'écouteur normal. La synchronisation cible Medusa seul et doit préserver la configuration invitée ; ne pas la lancer préventivement. Si le diagnostic refuse la configuration, ne pas contourner ni répéter à l'identique. La cause historique de la divergence du secret reste inconnue ; voir Infrastructure § 16.7 et § 16.20.
 
-Un événement reçu correctement ressemble notamment à :
+<a id="debugging-chrome"></a>
+
+### 3. Chrome DevTools et Pont (si utilisés)
+
+<a id="role-pont"></a>
+
+#### À quoi sert le Pont ChatGPT–Codex ?
+
+Le **Pont** est un outil de collaboration distinct du projet e-commerce, situé dans `ChatGPT-Codex-Bridge`. Il évite de copier manuellement chaque prompt de ChatGPT vers Codex et chaque rapport de Codex vers ChatGPT. Il ne fait pas partie de l'infrastructure de la boutique et n'est pas nécessaire pour la faire fonctionner.
+
+ChatGPT aide à concevoir la solution, rédige les prompts et examine les rapports. Codex travaille dans le dépôt e-commerce, modifie le code et exécute les tests autorisés. L'utilisateur conserve les décisions structurantes, les validations manuelles et les autorisations nécessaires. GitHub sert de canal de transmission ; le coordinateur local surveille les échanges ; Chrome DevTools permet de notifier la conversation ChatGPT ciblée dans le navigateur habituel.
 
 ```text
-checkout.session.completed
-<-- [200] POST http://127.0.0.1:5000/stripe-checkout/webhook
+Utilisateur : décisions, autorisations, validations
+                     │
+                     ▼
+ChatGPT ── prompt ──► issue GitHub du Pont ──► Codex
+   ▲                         ▲                   │
+   │                         └── rapport ────────┘
+   └── notification Chrome ◄── coordinateur local
+          ChatGPT lit le rapport et publie son accusé de réception
 ```
+
+Le dépôt de transmission est [HALLneufmilles/chatgpt-codex-bridge](https://github.com/HALLneufmilles/chatgpt-codex-bridge), différent du dépôt e-commerce. Une issue transporte un prompt et ses rapports ; l'accusé de réception est publié sur la même issue. Les paramètres du modèle et de l'effort accompagnent chaque prompt. Le compteur de séquence (par exemple `4/5`) représente les prompts de la séquence, **pas** le pourcentage de quota Codex. La fin d'une séquence ne vaut ni fin de Mission ni validation humaine.
+
+<a id="activer-debugging"></a>
+
+#### Activer le débogage à distance de Chrome
+
+Le débogage à distance (*remote debugging*) permet à Chrome DevTools de dialoguer avec le navigateur habituel. Il est indépendant de Docker Engine et de Stripe CLI. Ne l'activer que si le Pont est utilisé, et ne pas le confondre avec les DevTools classiques (`Ctrl+Maj+I`) servant à inspecter une page manuellement.
+
+1. Ouvrir Chrome et la conversation ChatGPT destinée à recevoir les notifications du Pont.
+2. Dans un autre onglet, ouvrir `chrome://inspect/#remote-debugging`.
+3. Cocher « Allow remote debugging for this browser instance » (ou le libellé équivalent de la version installée). Vérifier l'indication du serveur local `127.0.0.1:9222` si elle est affichée.
+4. Accepter la demande de connexion de Chrome si elle apparaît. Garder le navigateur et la conversation cible ouverts.
+
+Ne jamais exposer le port de débogage au réseau. Le Pont doit utiliser le navigateur et la conversation prévus, et non un autre onglet choisi au hasard.
+
+<a id="demarrer-pont"></a>
+
+#### Démarrer ou reprendre le Pont
+
+Ouvrir un terminal PowerShell **distinct des terminaux e-commerce et Stripe**, dans le dossier du Pont :
+
+```powershell
+Set-Location "$HOME\Documents\CODEUR\ChatGPT-Codex-Bridge"
+```
+
+Vérifier que la conversation attendue est celle configurée dans `conversation-cible.json`. Le contrôle de connexion et de ciblage déjà utilisé est :
+
+```powershell
+node .\signal-chrome.mjs
+```
+
+Si le client Chrome DevTools déjà installé nécessite une reconnexion, la procédure utilisée avec son interface `chrome-devtools` est la suivante (dans PowerShell) :
+
+```powershell
+chrome-devtools stop
+chrome-devtools start --autoConnect
+chrome-devtools list_pages
+```
+
+Accepter l'autorisation de Chrome s'il la demande. Vérifier la conversation cible ; ne pas envoyer de notification si le ciblage est incorrect ou si un brouillon utilisateur est présent. Si ces commandes ne sont pas reconnues, consulter la procédure d'installation du Pont : ne pas installer ou réinitialiser un outil au hasard.
+
+Pour démarrer la surveillance, sur décision explicite de l'utilisateur :
+
+```powershell
+node .\coordinateur.mjs --auto
+```
+
+Garder ce terminal ouvert. `--auto` peut reprendre le suivi de la Mission existante ; il ne faut pas l'utiliser comme un démarrage automatique quotidien. Les commandes de gestion suivantes s'exécutent **dans un second terminal du dossier du Pont**, séparément et uniquement selon le besoin :
+
+| Besoin | Commande |
+|---|---|
+| Consulter l'état et le compteur | `node .\coordinateur.mjs --etat` |
+| Mettre en pause | `node .\coordinateur.mjs --pause` |
+| Reprendre une Mission en pause, avec accord de l'utilisateur | `node .\coordinateur.mjs --reprendre` |
+| Démarrer une nouvelle séquence de la même Mission, après décision | `node .\coordinateur.mjs --nouvelle-sequence` |
+| Arrêter la surveillance | `node .\coordinateur.mjs --stop` |
+| Ouvrir une nouvelle Mission (et non reprendre l'ancienne) | `node .\coordinateur.mjs --nouvelle-mission` |
+
+Ne pas enchaîner ces commandes systématiquement. Une pause pour validation, une limite de séquence ou un blocage exige de respecter l'état affiché. Ne pas créer de nouvelle Mission ni réinitialiser Codex pour contourner une pause ou un quota. Une reprise ne constitue jamais l'autorisation d'une opération non validée.
+
+<a id="utiliser-pont"></a>
+
+#### Utiliser le Pont pendant une Mission
+
+- ChatGPT publie le prompt sur le dépôt du Pont, avec les lignes `MODELE_CODEX` et `EFFORT_CODEX`, et présente son contenu avant publication. Le coordinateur facilite les échanges entre les deux assistants.
+- Lorsqu'un rapport Codex est annoncé, ChatGPT lit intégralement le commentaire sur l'issue correspondante, puis y publie `Accusé de réception ChatGPT` et, sur une ligne distincte, `[bridge-ack:NUMERO:confirmed]` (remplacer `NUMERO` par le numéro de l'issue).
+- Si une Mission avance normalement avec Codex Sol 6.1 ou supérieur, le prompt suivant transmis par le Pont comporte uniquement `Continue` comme instruction, avec les lignes modèle/effort obligatoires. Si Codex attend une action humaine ou une autorisation, ChatGPT guide l'utilisateur et attend son résultat. Les règles de collaboration et les protections du projet demeurent applicables.
+- Les commandes de test e-commerce sont exécutées dans le terminal du **dépôt e-commerce**, pas dans celui du Pont. Après une validation, transmettre le résultat sans relancer des tests déjà acquis.
+
+Le Pont est un moyen de transmission, pas une autorisation d'exécution ni un moyen d'augmenter le quota. La collaboration directe reste possible sans lui. Au 20/11/2026, le Pont est en pause ; ne pas le relancer simplement parce que les conteneurs ou Chrome ont redémarré.
+
+<a id="arreter-pont"></a>
+
+#### Mettre en pause ou arrêter le Pont et Chrome DevTools
+
+Pour suspendre la Mission sans en créer une autre :
+
+```powershell
+node .\coordinateur.mjs --pause
+```
+
+Pour arrêter la surveillance avant de quitter le poste, utiliser `node .\coordinateur.mjs --stop` depuis le dossier du Pont, ou `Ctrl+C` dans le terminal de surveillance s'il tourne encore. Vérifier l'état réel avant la prochaine reprise. Le maintien apparent de l'état « actif » après une veille prolongée a été observé le 20/11 ; sa cause n'est pas établie. Ne pas supposer que l'arrêt des conteneurs arrête aussi le Pont.
+
+Lorsque la connexion Chrome DevTools n'est plus nécessaire :
+
+```powershell
+chrome-devtools stop
+```
+
+Revenir à `chrome://inspect/#remote-debugging` et décocher l'autorisation de débogage à distance. Le Pont et le débogage à distance restent facultatifs pour l'usage quotidien de la boutique.
+
+<a id="developpement-quotidien"></a>
+
+### 4. Pendant le développement
+
+#### Recharger Express ou Medusa
+
+Pour un changement Express nécessitant uniquement le redémarrage du conteneur existant :
+
+```powershell
+docker --context desktop-linux compose --project-name ecom-modern-dockerise -f compose.yaml restart server-dev
+```
+
+Pour actualiser le JavaScript ou les styles du navigateur sans utiliser le cache : `Ctrl+Maj+R` dans Chrome. Si le changement concerne une dépendance construite, une image, le Dockerfile ou le backend Medusa chargé dans l'image, suivre la procédure de reconstruction/reconfiguration A2 validée pour la modification concernée, avec les trois fichiers Compose et les fichiers d'environnement protégés nécessaires. Ne pas lancer directement les exemples génériques `up --build` ci-dessous. Pour Medusa, vérifier `/health` après le rechargement ; une migration de schéma est une opération distincte soumise à autorisation.
+
+#### Autoriser ou fermer le paiement invité en mode test
+
+À utiliser seulement pour un essai local autorisé, pas à chaque démarrage. Pour ouvrir les nouveaux paiements invités dans Express :
+
+```powershell
+& .\experiments\pay-isolation\activate-a2-local.ps1 -GuestCheckout Enable
+```
+
+Résultat attendu : `GUEST_CHECKOUT=ENABLED`.
+
+Pour les fermer dans Express :
+
+```powershell
+& .\experiments\pay-isolation\activate-a2-local.ps1 -GuestCheckout Disable
+```
+
+Résultat attendu : `GUEST_CHECKOUT=DISABLED`.
+
+**Périmètre actuel (20/11/2026) :** ces options, utilisées seules, recréent uniquement `server-dev` avec `compose.yaml`, `compose.a2-local.yaml`, `compose.guest-local.yaml` et les environnements protégés reconnus. Medusa et PostgreSQL ne sont pas recréés. Le lanceur vérifie les conditions d'autorisation avant et après recréation ; Express est fermé par défaut lors d'une nouvelle création. Un simple `stop` / `start` conserve l'état enregistré.
+
+L'activation et la désactivation Express ont été validées sur les services principaux. Après désactivation, le Checkout invité affiche le message d'indisponibilité et le bouton « Passez Commande » est désactivé ; la livraison et les totaux restent fonctionnels. La dernière lecture de configuration a donné Express `false` et Medusa `true` pour `MVDW_GUEST_CHECKOUT_ENABLED === 'local-a2'`. Le verrouillage simultané des deux services est approuvé mais **pas encore implémenté ni validé** ; les preuves de continuité après verrouillage et la clôture 6.4 restent ouvertes. Aucune ouverture publique n'est autorisée.
+
+Si une reconfiguration Medusa nécessite réellement `-GuestStep5`, préciser `-GuestCheckout Enable` pour conserver l'autorisation Express ou `-GuestCheckout Disable` pour la retirer. Sans choix explicite, le lanceur prépare Express fermé et refuse de recréer un Express déjà autorisé. Cette opération de mise en service/reconfiguration n'est pas une commande de reprise quotidienne. La première transition du 20 novembre a remplacé la surcharge temporaire du 18 novembre.
+
+<a id="lancer-les-tests"></a>
 
 ### 5. Lancer les tests
 
@@ -175,39 +339,57 @@ $env:NODE_OPTIONS = '--experimental-vm-modules'
 node ..\..\node_modules\jest\bin\jest.js --config jest.config.js --silent --runInBand --forceExit --runTestsByPath src/__tests__/stripe-checkout-billing.unit.spec.ts
 ```
 
-### 6. Arrêter le projet en fin de session
+<a id="arret-quotidien"></a>
+
+### 6. Arrêter le projet en fin de session ou avant veille prolongée
+
+Ne pas interrompre volontairement un essai de paiement en cours sans avoir prévu la suite du traitement. Lorsque les essais sont terminés :
+
+1. Arrêter l'écouteur Stripe actif avec `Ctrl+C` dans son terminal.
+2. Si le Pont a été utilisé, le mettre en pause, arrêter sa surveillance et désactiver le débogage à distance Chrome lorsqu'il n'est plus nécessaire (voir rubrique 3). Sinon, le laisser en pause.
+3. Dans un terminal PowerShell à la racine du projet, arrêter les trois conteneurs :
 
 ```powershell
-docker compose stop server-dev medusa postgres
+docker --context desktop-linux compose --project-name ecom-modern-dockerise -f compose.yaml stop server-dev medusa postgres
 ```
 
-`stop` conserve les conteneurs. La session suivante peut donc reprendre avec `start`.
+Attendre les trois statuts `Stopped`. Tu peux ensuite mettre le PC en veille prolongée ou l'éteindre. Il n'est pas nécessaire de fermer Docker Desktop ou VS Code pour une simple veille prolongée.
 
-> ⚠️ Ne pas utiliser `docker compose down -v` par habitude : `-v` supprime aussi les volumes et peut donc effacer la base PostgreSQL locale.
-
+`stop` conserve les conteneurs, leur configuration et le volume PostgreSQL. La session suivante reprend avec `start`. Ne pas utiliser `down` pour cette pause quotidienne. **Ne jamais utiliser `down -v` pour conserver les données** : `-v` supprime aussi les volumes et peut effacer la base PostgreSQL locale.
 
 <a id="arbre-decision-rapide"></a>
 
 ### 7. Arbre de décision rapide
 
 ```text
-Je reprends le projet
+Je reprends le projet sous configuration A2
 │
-├── les conteneurs existent et ont seulement été arrêtés
-│   └── docker compose start postgres medusa server-dev
+├── Les conteneurs existent et ont seulement été arrêtés
+│   └── start → ps → attendre Medusa → /health (OK)
+│       → écouteur Stripe A2 (READY)
+│       → Chrome remote debugging uniquement si Pont utilisé
 │
-├── les conteneurs n'existent plus / un down a été fait
-│   └── docker compose up -d postgres medusa server-dev
+├── Un conteneur manque / un down a été fait
+│   └── Interrompre la reprise ; identifier la configuration A2 à restaurer
+│       Ne pas lancer up avec compose.yaml seul
 │
-├── j'ai modifié le backend Medusa chargé dans l'image
-│   └── docker compose up -d --build medusa
+├── Le code Express nécessite un simple redémarrage
+│   └── restart server-dev avec contexte et projet explicites
 │
-├── j'ai modifié le Dockerfile / Node / une dépendance construite de server-dev
-│   └── docker compose up -d --build server-dev
+├── Le backend Medusa / une image / une dépendance doit être reconstruit
+│   └── Appliquer la procédure A2 adaptée à la modification autorisée
+│       (pas de up --build générique, ni de --no-cache sans cause concrète)
 │
-└── je soupçonne un problème de cache de construction
-    └── docker compose build --no-cache <service>
-        puis docker compose up -d <service>
+├── Stripe refuse pour divergence du secret
+│   └── DiagnoseOnly → examiner → SynchronizeSecret si justifié et autorisé
+│       → relancer l'écouteur normal
+│
+├── Je veux ouvrir / fermer les nouveaux paiements invités locaux
+│   └── -GuestCheckout Enable / Disable (Express seulement à ce jour)
+│
+└── Je termine ma session
+    └── Ctrl+C écouteur → arrêt du Pont/DevTools si utilisés → stop des services
+        → attendre Stopped → veille prolongée ou arrêt du PC
 ```
 
 ---
@@ -240,9 +422,10 @@ Les documents permanents du projet doivent être retrouvables depuis cette secti
 | `compose.yaml` | **racine du projet** | définition des services Docker Compose |
 | `.env` | **racine locale uniquement — non commité** | secrets et variables d'environnement locales |
 | `docs/CARTOGRAPHIE_FONCTIONNELLE.md` | dossier `docs/` | fonctionnement métier, fiches F-01 à F-19 et cible fonctionnelle |
-| `docs/CODEX_PROJECT_BOOTSTRAP_v1.1.md` | dossier `docs/` | méthode générique de reprise / bootstrap d'un projet avec Codex |
-| `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md` | dossier `docs/` | architecture détaillée, socle modulaire, évolution multi-vendeur, production, Docker/Compose, Stripe, stockage, fournisseurs et coûts |
+| `docs/CODEX_PROJECT_BOOTSTRAP_v2.md` | dossier `docs/` | méthode générique de reprise / bootstrap d'un projet avec Codex |
+| `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md` | dossier `docs/` | architecture détaillée, socle modulaire, évolution multi-vendeur, production, Docker/Compose, Stripe, stockage, fournisseurs et coûts |
 | `docs/SOCLE_ECOMMERCE_MVDW_v4.md` | dossier `docs/` | règles métier et décisions du socle : panier, Customer, stock, Checkout et accès aux commandes invitées |
+| `ChatGPT-Codex-Bridge` | dossier séparé du dépôt e-commerce | outil facultatif de collaboration ; voir [Chrome DevTools et Pont](#debugging-chrome) |
 | `docs/images/architecture/` | dossier `docs/` | schémas utilisés par le README et la documentation Infrastructure |
 
 ### Quelle documentation consulter ?
@@ -258,13 +441,13 @@ Je veux comprendre une fonction F-xx
 → docs/CARTOGRAPHIE_FONCTIONNELLE.md
 
 Je veux comprendre l'architecture ou un choix technique en détail
-→ docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md
+→ docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md
 
 Je veux retrouver les règles métier du socle et du Checkout invité
 → docs/SOCLE_ECOMMERCE_MVDW_v4.md
 
 Je veux réutiliser notre méthode sur un autre projet
-→ docs/CODEX_PROJECT_BOOTSTRAP_v1.1.md
+→ docs/CODEX_PROJECT_BOOTSTRAP_v2.md
 ```
 
 > **Convention documentaire du projet : tout document permanent doit comporter une table des matières.**
@@ -283,7 +466,7 @@ Le storefront reste le site visible par le client. Medusa prend progressivement 
 
 Medusa n'est donc pas une nouvelle interface graphique à la place de notre boutique : il devient le **moteur métier** auquel le storefront se connecte.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md`, sections *Rôle des composants* et *Architecture locale / production*.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, sections *Rôle des composants* et *Architecture locale / production*.
 
 ---
 
@@ -332,13 +515,15 @@ Medusa
 PostgreSQL
 ```
 
-> 📚 **Plus de détails :** `docs/CARTOGRAPHIE_FONCTIONNELLE.md` pour les fonctions F-01 à F-19 et `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md` pour les décisions d'architecture.
+> 📚 **Plus de détails :** `docs/CARTOGRAPHIE_FONCTIONNELLE.md` pour les fonctions F-01 à F-19 et `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md` pour les décisions d'architecture.
 
 ---
 
 <a id="architecture-locale"></a>
 
 ## 3. Architecture locale en un coup d'œil
+
+Le tableau et les schémas ci-dessous présentent l'architecture générale. Sous configuration A2 actuelle, utiliser l'origine exacte `http://127.0.0.1:5000` pour le Checkout, Medusa sur `127.0.0.1:9000`, et PostgreSQL sur la publication locale `127.0.0.1:5432`. `server-prod` reste fermé ; le port 5228 n'est pas publié dans la configuration locale validée. Voir la procédure quotidienne en tête de document.
 
 ![Architecture locale du projet](./docs/images/architecture/02-local-architecture.png)
 
@@ -371,13 +556,15 @@ Un **conteneur** est une instance réellement exécutée à partir d'une image.
 
 ![Du Dockerfile au conteneur](./docs/images/architecture/03-docker-build-flow.png)
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md`, section *Architecture locale Docker / Docker Compose*. On y retrouve `build:`, `image:`, `target`, ports, volumes, noms d'images/conteneurs et différence local / production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, section *Architecture locale Docker / Docker Compose*. On y retrouve `build:`, `image:`, `target`, ports, volumes, noms d'images/conteneurs et différence local / production.
 
 ---
 
 <a id="commandes-compose"></a>
 
 ## 4. Comprendre les principales commandes Docker Compose
+
+> **Configuration A2 actuelle :** ces exemples génériques expliquent Docker Compose et les opérations historiques. Pour l'utilisation réelle locale, suivre la [procédure quotidienne](#utilisation-quotidienne). Ne pas créer/recréer un service avec `up`, `--build` ou une configuration Compose incomplète ; conserver les surcharges et environnements protégés A2.
 
 Toutes les commandes ci-dessous se lancent depuis la **racine du projet**.
 
@@ -443,13 +630,15 @@ docker compose down
 
 Supprime les conteneurs et le réseau Compose. Après cela, `start` ne suffit plus.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md`.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`.
 
 ---
 
 <a id="server-dev"></a>
 
 ## 5. Storefront `server-dev`
+
+> **Configuration A2 actuelle :** ces exemples génériques expliquent Docker Compose et les opérations historiques. Pour l'utilisation réelle locale, suivre la [procédure quotidienne](#utilisation-quotidienne). Ne pas créer/recréer un service avec `up`, `--build` ou une configuration Compose incomplète ; conserver les surcharges et environnements protégés A2.
 
 ### Créer / démarrer
 
@@ -506,6 +695,8 @@ exit
 <a id="service-medusa"></a>
 
 ## 6. Medusa
+
+> **Configuration A2 actuelle :** ces exemples génériques expliquent Docker Compose et les opérations historiques. Pour l'utilisation réelle locale, suivre la [procédure quotidienne](#utilisation-quotidienne). Ne pas créer/recréer un service avec `up`, `--build` ou une configuration Compose incomplète ; conserver les surcharges et environnements protégés A2.
 
 Accès local :
 
@@ -572,13 +763,15 @@ PostgreSQL
       └── tables e-commerce
 ```
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md`, notamment le rôle du serveur Medusa, du Worker, de PostgreSQL et de Redis.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, notamment le rôle du serveur Medusa, du Worker, de PostgreSQL et de Redis.
 
 ---
 
 <a id="postgresql"></a>
 
 ## 7. PostgreSQL
+
+> **Configuration A2 actuelle :** ces exemples génériques expliquent Docker Compose et les opérations historiques. Pour l'utilisation réelle locale, suivre la [procédure quotidienne](#utilisation-quotidienne). Ne pas créer/recréer un service avec `up`, `--build` ou une configuration Compose incomplète ; conserver les surcharges et environnements protégés A2.
 
 L'environnement local utilise l'image :
 
@@ -640,7 +833,7 @@ La commande sécurisée utilisée après audit était :
 docker compose exec -T -w /medusa/apps/backend medusa ../../node_modules/.bin/medusa db:migrate --skip-scripts --skip-links --skip-search --all-or-nothing
 ```
 
-**Ce n'est pas une commande à relancer systématiquement :** elle applique toutes les migrations de schéma réellement en attente, pas seulement un fichier précis. Avant toute réutilisation, vérifier la base cible, la liste des migrations actives et les effets attendus, puis demander une autorisation explicite. Le détail des options est expliqué dans `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md`, §15.12.
+**Ce n'est pas une commande à relancer systématiquement :** elle applique toutes les migrations de schéma réellement en attente, pas seulement un fichier précis. Avant toute réutilisation, vérifier la base cible, la liste des migrations actives et les effets attendus, puis demander une autorisation explicite. Le détail des options est expliqué dans `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, §15.12.
 
 ### Afficher les volumes
 
@@ -650,7 +843,7 @@ docker volume ls
 
 > ⚠️ `postgres-data` contient les données locales. Ne pas le supprimer par habitude.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md`, sections sur les stockages, PostgreSQL, sauvegardes et architecture de production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, sections sur les stockages, PostgreSQL, sauvegardes et architecture de production.
 
 ---
 
@@ -658,7 +851,7 @@ docker volume ls
 
 ## 8. Stripe Checkout en local
 
-Le parcours **Customer** actif utilise **Stripe Checkout hébergé**. Le parcours **invité** peut préparer le Checkout et choisir la livraison, mais **son paiement est volontairement désactivé** côté interface et refusé côté serveur pendant la phase A.
+Le parcours **Customer** actif utilise **Stripe Checkout hébergé**. Le parcours invité complet a été validé localement en mode test avec la commande nº 44 du 18/11/2026. Le 20/11, les nouveaux paiements invités ont ensuite été verrouillés dans Express pour l'étape 6.4 ; l'interface affiche leur indisponibilité, la livraison reste fonctionnelle. Medusa conserve à ce jour sa valeur d'autorisation locale. Voir la [procédure quotidienne](#developpement-quotidien) pour la portée exacte du verrouillage. L'ouverture publique n'est pas autorisée ; le double verrouillage reste à réaliser.
 
 ![Flux Stripe Checkout, webhook et Order Medusa](./docs/images/architecture/04-stripe-payment-flow.png)
 
@@ -686,19 +879,23 @@ Noms utilisés notamment :
 - `STOREFRONT_URL`
 - `STRIPE_WEBHOOK_SECRET`
 
-Leurs valeurs restent dans `.env`.
+Les valeurs sont conservées dans les fichiers d’environnement locaux protégés, notamment sous `%LOCALAPPDATA%\MVDW\A2-local` pour A2 ; ne jamais les afficher ni les versionner. Voir Infrastructure § 16.18 et § 16.20.
 
 ### Stripe CLI
+
+Le lanceur de référence pour Checkout A2 est `listen-a2-checkout.ps1`. Il vérifie la signature avant de relayer vers Medusa. Voir [Démarrer l’écouteur Stripe](#ecouteur-quotidien) pour les commandes exactes, le diagnostic et la distinction PaymentIntent.
+
+**Ancienne commande (historique, hors configuration A2 actuelle)** :
 
 ```powershell
 stripe listen --forward-to http://127.0.0.1:5000/stripe-checkout/webhook
 ```
 
-Stripe CLI doit rester actif pendant les paiements réels en mode test.
+Ce relais vers Express n'est plus la procédure quotidienne A2. Exemple historique de sortie : `checkout.session.completed`, puis `<-- [200] POST http://127.0.0.1:5000/stripe-checkout/webhook`. Ne pas lancer cet écouteur en parallèle avec le lanceur A2. Stripe CLI doit rester actif pendant les essais concernés.
 
 ### Retour navigateur
 
-`/stripe-checkout/return` effectue un polling pour attendre l'Order finalisée côté serveur.
+Le parcours Customer utilise le polling de `/stripe-checkout/return` pour attendre l’Order finalisée côté serveur. Le retour invité utilise une demande de confirmation serveur et une attente bornée de la preuve de finalisation ; le panier reste préservé si la confirmation ou l’accès est indisponible. Voir Infrastructure § 16.19 et les tests opérationnels invités.
 
 Le projet ne conserve plus le délai artificiel de 5 secondes :
 
@@ -711,7 +908,7 @@ Un délai explicitement configuré reste respecté.
 
 Carte bancaire et Link utilisent le même Checkout hébergé.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md`, section *Paiement Stripe, webhook et création d'Order Medusa* : Payment Provider, événements, signature `whsec_...`, paiement synchrone/asynchrone, idempotence et différence local / production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, section *Paiement Stripe, webhook et création d'Order Medusa* : Payment Provider, événements, signature `whsec_...`, paiement synchrone/asynchrone, idempotence et différence local / production.
 
 ---
 
@@ -832,6 +1029,8 @@ Les avertissements `LF will be replaced by CRLF` ne constituent pas, à eux seul
 
 ## 10. Logs et diagnostics rapides
 
+Sous A2, les commandes de lecture peuvent cibler explicitement le contexte `desktop-linux`, le projet `ecom-modern-dockerise` et `-f compose.yaml`, comme dans la procédure quotidienne. `config --quiet` avec le fichier de base seul ne valide pas la configuration A2 complète ; utiliser les trois fichiers et les environnements protégés lors d'une validation de configuration A2.
+
 État :
 
 ```powershell
@@ -861,6 +1060,8 @@ docker compose config --quiet
 <a id="server-prod"></a>
 
 ## 11. `server-prod`
+
+> **Sous configuration A2 actuelle, `server-prod` reste arrêté et le paiement invité y est fermé.** Les exemples suivants décrivent le mode production locale générique, non la procédure A2 ni un déploiement public. Ne pas les exécuter pour la reprise quotidienne.
 
 Production locale :
 
@@ -893,6 +1094,8 @@ En développement courant, `server-prod` n'a généralement pas besoin de tourne
 <a id="commandes-dangereuses"></a>
 
 ## 12. Commandes destructives / données
+
+> Les commandes ci-dessous expliquent leurs effets ; elles ne constituent pas une procédure d'arrêt A2. Utiliser `stop` en fin de session. Après suppression d'un conteneur, ne pas reconstruire la configuration A2 avec `up` générique.
 
 ### `down`
 
@@ -930,6 +1133,8 @@ suppression de postgres-data
 <a id="regles"></a>
 
 ## 13. Résumé des règles à retenir
+
+Sous A2, `STOP → START` est la procédure quotidienne validée ; arrêter d'abord l'écouteur Stripe et, si utilisé, le Pont. Les équivalences `DOWN → UP` et `UP --BUILD` ci-dessous décrivent les commandes génériques, pas une autorisation de reconstruction avec la configuration de base seule. Se référer à la procédure A2 appropriée si une recréation est nécessaire.
 
 ```text
 STOP
@@ -976,7 +1181,7 @@ Le README doit rester rapide à utiliser.
 Pour les explications de référence, consulter :
 
 ```text
-docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v9.md
+docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md
 ```
 
 Ce document détaille notamment :

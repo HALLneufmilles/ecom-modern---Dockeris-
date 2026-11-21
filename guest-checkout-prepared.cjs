@@ -1,13 +1,13 @@
 'use strict';
-// Prepared operation, deliberately not called by the active payment endpoint.
-// Reuses the storefront's checkout projection, stock checks and Medusa adapter.
-// Steps 5/6 must authorize its use before any live server invokes it.
+const {guestCheckoutEnabled}=require('./medusa/apps/backend/src/modules/guest-order-access/checkout-gate.cjs');
 function createGuestStripeCheckoutPreparation({requireCheckoutContext,updateMedusaCheckoutDetails,
  retrieveShippingOptions,replaceMedusaCartShippingMethod,retrieveMedusaCart,assertCartInventoryAvailable,
- buildStripeCheckoutProjection,fetchMedusaStore,stripeCheckoutUrl,checkoutEmailForContext,checkoutAddress}){
+ buildStripeCheckoutProjection,fetchMedusaStore,stripeCheckoutUrl,checkoutEmailForContext,checkoutAddress,
+ retrievePaymentProviders,guestCheckoutAllowed=guestCheckoutEnabled}){
  return async (req,res,address)=>{
   const {cart,guestProof,checkoutMode,token,customer}=await requireCheckoutContext(req,res,req.params.cartId);
   if(checkoutMode!=='guest'||token||customer||cart.customer_id||!guestProof)throw Error('GUEST_CHECKOUT_CONTEXT_INVALID');
+  if(!guestCheckoutAllowed())throw Object.assign(Error('guest_checkout_payment_not_available'),{status:403});
   await assertCartInventoryAvailable(cart,undefined,guestProof);
   const email=checkoutEmailForContext(req.body.email,null);
   await updateMedusaCheckoutDetails(cart.id,{email,shippingAddress:checkoutAddress(address,null)},undefined,guestProof);
@@ -17,6 +17,8 @@ function createGuestStripeCheckoutPreparation({requireCheckoutContext,updateMedu
   await replaceMedusaCartShippingMethod(cart.id,selected.id,undefined,guestProof);
   const updated=await retrieveMedusaCart(cart.id,undefined,guestProof);
   await assertCartInventoryAvailable(updated,undefined,guestProof);
+  const providers=await retrievePaymentProviders(updated.region_id);
+  if(!providers.some(provider=>provider.id==='pp_stripe-checkout_stripe-checkout'))throw Object.assign(Error('stripe_checkout_not_available'),{status:503});
   const projection=buildStripeCheckoutProjection(updated,selected.name);
   const {payment_collection:collection}=await fetchMedusaStore('/store/payment-collections',{
    method:'POST',body:{cart_id:updated.id},guestProof,timeout:15000,

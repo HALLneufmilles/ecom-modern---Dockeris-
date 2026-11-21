@@ -1,10 +1,12 @@
-# Local step 5 only: use through activate-a2-local.ps1 -GuestStep5.
+# Local only: use through activate-a2-local.ps1.
 # !override replaces publications instead of appending a second exposed binding.
 services:
   server-dev:
     ports: !override
       - "127.0.0.1:5000:5000"
     environment:
+      NODE_ENV: development
+      MVDW_GUEST_CHECKOUT_ENABLED: ${A2_EXPRESS_GUEST_CHECKOUT:-}
       MVDW_GUEST_INTERNAL_SECRET: ${MVDW_GUEST_INTERNAL_SECRET:?Protected guest credentials required}
       MVDW_GUEST_INTERNAL_URL: http://medusa:9000
       MVDW_GUEST_ORDER_ORIGIN: http://127.0.0.1:5000
@@ -15,6 +17,7 @@ services:
     ports: !override
       - "127.0.0.1:5001:5000"
     environment:
+      MVDW_GUEST_CHECKOUT_ENABLED: ""
       MVDW_GUEST_INTERNAL_SECRET: ""
       MVDW_GUEST_LIMIT_PEPPER: ""
       MVDW_GUEST_FIRST_ACCESS_SECRET: ""
@@ -27,8 +30,10 @@ services:
   medusa:
     ports: !override
       - "127.0.0.1:9000:9000"
-      - "127.0.0.1:5228:5173"
+      # - "127.0.0.1:5228:5173"
     environment:
+      MVDW_GUEST_CHECKOUT_ENABLED: local-a2
+      MVDW_GUEST_ORDER_ORIGIN: http://127.0.0.1:5000
       MVDW_GUEST_INTERNAL_SECRET: ${MVDW_GUEST_INTERNAL_SECRET:?Protected guest credentials required}
       MVDW_GUEST_LIMIT_PEPPER: ${MVDW_GUEST_LIMIT_PEPPER:?Protected guest credentials required}
       MVDW_GUEST_FIRST_ACCESS_SECRET: ${MVDW_GUEST_FIRST_ACCESS_SECRET:?Protected guest credentials required}

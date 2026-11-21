@@ -273,7 +273,8 @@ const updateShippingMethod = async (shippingOptionId) => {
   }
 
   setCheckoutBusy(true);
-  setCheckoutStatus("Updating delivery method...");
+  const updatingStatus = "Updating delivery method...";
+  setCheckoutStatus(updatingStatus);
   try {
     const data = await requestCheckout(`/medusa-checkout/${encodeURIComponent(checkoutCart.id)}/shipping`, {
       method: "POST",
@@ -286,7 +287,10 @@ const updateShippingMethod = async (shippingOptionId) => {
     });
     if (!data.cart?.id) throw new Error("invalid_shipping_response");
     renderCart(data.cart);
-    showGuestPaymentUnavailable();
+    if (checkoutStatus.textContent === updatingStatus) {
+      setCheckoutStatus("");
+      showGuestPaymentUnavailable();
+    }
   } catch (error) {
     if (error.code === "insufficient_inventory") {
       showInventoryCheckoutError();

@@ -15,6 +15,7 @@ import {
 import {
   protectPaymentCollection,
   protectStoreCartBody,
+  protectStorePaymentCartBody,
   protectStoreCartPath,
   protectStoreCartQuery,
   protectStoreOrderPath,
@@ -143,7 +144,7 @@ export default defineMiddlewares({
     {
       matcher: "/store/payment-collections",
       method: "POST",
-      middlewares: [protectStoreCartBody],
+      middlewares: [protectStorePaymentCartBody],
     },
     {
       matcher: "/store/payment-collections/*/payment-sessions",

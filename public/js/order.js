@@ -74,7 +74,18 @@ const loadOrder = async () => {
   }
 
   if (session.status !== "authenticated") {
-    location.replace("/login");
+    const response = await fetch(`/guest-orders/${encodeURIComponent(orderId)}`, { credentials: "same-origin", redirect: "error" }).catch(() => null);
+    if (!response) {
+      document.querySelector(".order-status").textContent = "Guest order access is temporarily unavailable.";
+      return;
+    }
+    const order = await response.json().catch(() => null);
+    if (!response.ok || !order || order.id !== orderId) {
+      document.querySelector(".order-status").textContent = "Guest order access is unavailable or has expired.";
+      return;
+    }
+    renderOrder(order);
+    showOrderPlacedNotice();
     return;
   }
 

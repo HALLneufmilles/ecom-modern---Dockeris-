@@ -8,6 +8,7 @@ import { verifyGuestCartProof } from "./guest-cart-access"
 const { createInternalGuestHandler } = require("../modules/guest-order-access/internal-bridge.cjs")
 const { postgresReplayStore } = require("../modules/guest-order-access/internal-auth.cjs")
 const { postgresLimiter } = require("../modules/guest-order-access/exchange-limits.cjs")
+const { waitForFirstAccess } = require("../modules/guest-order-access/first-access-wait.cjs")
 
 // Composition only: no HTTP route, secret, or database migration is activated here.
 export function createPreparedInternalGuestHandler(
@@ -26,10 +27,13 @@ export function createPreparedInternalGuestHandler(
       if (!firstAccessSecret || Buffer.byteLength(firstAccessSecret) < 32 ||
           new Set([secret, limitPepper, firstAccessSecret, process.env.MVDW_GUEST_CART_SECRET]).size !== 4 ||
           !verifyGuestCartProof(input.cartProof, input.cartId)) return null
-      const issued = await access.firstGuestOrderAccess(input.cartId, input.stripeSessionId, firstAccessSecret)
-      if (!issued) return null
-      const session = await access.exchangeGuestOrderAccessForSession(issued.orderId, issued.token)
-      return session ? { orderId: issued.orderId, session } : null
+      return waitForFirstAccess(async () => {
+        if (!verifyGuestCartProof(input.cartProof, input.cartId)) return null
+        const issued = await access.firstGuestOrderAccess(input.cartId, input.stripeSessionId, firstAccessSecret)
+        if (!issued) return null
+        const session = await access.exchangeGuestOrderAccessForSession(issued.orderId, issued.token)
+        return session ? { orderId: issued.orderId, session } : null
+      })
     },
     exchange: (orderId: string, token: unknown) => access.exchangeGuestOrderAccessForSession(orderId, token),
     read: (orderId: string, session: unknown) => retrieveGuestOrderForAccessToken(container, orderId, session, true),
