@@ -26,8 +26,9 @@ $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if ([IO.Path]::GetFullPath((Get-Location).Path) -cne $repo) { throw 'Run from repository root.' }
 $guestMode=$GuestStep5 -or [bool]$GuestCheckout
 $guestCheckoutFlag=if ($GuestCheckout -eq 'Enable') { 'local-a2' } else { 'disabled' }
+$guestMedusaCheckoutFlag=if ($GuestCheckout) { $guestCheckoutFlag } elseif ($GuestStep5) { 'local-a2' } else { 'disabled' }
 if ($guestMode) {
-    foreach ($key in @('A2_EXPRESS_GUEST_CHECKOUT','MVDW_GUEST_CHECKOUT_ENABLED','MVDW_GUEST_ORDER_ORIGIN','NODE_ENV')) {
+    foreach ($key in @('A2_EXPRESS_GUEST_CHECKOUT','A2_MEDUSA_GUEST_CHECKOUT_ENABLED','MVDW_GUEST_CHECKOUT_ENABLED','MVDW_GUEST_ORDER_ORIGIN','NODE_ENV')) {
         if (Test-Path -LiteralPath "Env:$key") { throw "Ambiguous guest checkout shell override: $key" }
     }
     . (Join-Path $PSScriptRoot 'guest-local-operations.ps1')
@@ -36,12 +37,18 @@ function D([string[]]$Arguments,[string]$InputText='') {
     $previous=$ErrorActionPreference
     try {
         $ErrorActionPreference='Continue'
-        if ($guestMode) { $env:A2_EXPRESS_GUEST_CHECKOUT=$guestCheckoutFlag }
+        if ($guestMode) {
+            $env:A2_EXPRESS_GUEST_CHECKOUT=$guestCheckoutFlag
+            $env:A2_MEDUSA_GUEST_CHECKOUT_ENABLED=$guestMedusaCheckoutFlag
+        }
         if ($InputText) { $output=$InputText | & docker @Arguments 2>&1 }
         else { $output=& docker @Arguments 2>&1 }
         $exit=$LASTEXITCODE
     } finally {
-        if ($guestMode) { Remove-Item -LiteralPath Env:A2_EXPRESS_GUEST_CHECKOUT -ErrorAction SilentlyContinue }
+        if ($guestMode) {
+            Remove-Item -LiteralPath Env:A2_EXPRESS_GUEST_CHECKOUT -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath Env:A2_MEDUSA_GUEST_CHECKOUT_ENABLED -ErrorAction SilentlyContinue
+        }
         $ErrorActionPreference=$previous
     }
     if ($exit -ne 0) {

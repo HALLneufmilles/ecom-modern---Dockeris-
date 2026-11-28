@@ -4,8 +4,10 @@ Set-StrictMode -Version Latest
 $tokens=$null; $errors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'guest-local-operations.ps1'),[ref]$tokens,[ref]$errors)
 if ($errors.Count) { throw 'Guest operations syntax failed.' }
-foreach ($name in @('Read-GuestContainer','Get-GuestEnv','Test-GuestCompose','Assert-GuestExpressCheckout','Assert-GuestCheckoutCompose',
-    'Get-GuestContainerPorts','Assert-GuestRecordedFiles','Invoke-GuestExpressCheckout','Write-GuestCheckoutState')) {
+foreach ($name in @('Read-GuestContainer','Get-GuestEnv','Test-GuestCompose','Assert-GuestExpressCheckout','Assert-GuestMedusaCheckout',
+    'Assert-GuestCheckoutCompose','Get-GuestContainerPorts','Assert-GuestRecordedFiles','Get-GuestCheckoutState',
+    'Get-GuestCheckoutRuntimeState','Write-GuestCheckoutFailureState','Wait-GuestCheckoutHealth','Set-GuestCheckoutService',
+    'Invoke-GuestExpressCheckout','Write-GuestCheckoutState')) {
     $found=@($ast.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true))
     if ($found.Count -ne 1) { throw 'Expected guard function missing.' }
     . ([scriptblock]::Create($found[0].Extent.Text))
@@ -23,30 +25,33 @@ function Fixture {
             $envMap[$key]=''
             if ($name -eq 'medusa' -or ($name -eq 'server-dev' -and $key -eq 'MVDW_GUEST_INTERNAL_SECRET')) { $envMap[$key]=$guestKeys[$key] }
         }
+        $envMap.MVDW_GUEST_CHECKOUT_ENABLED=''
+        if ($name -in @('server-dev','medusa')) { $envMap.MVDW_GUEST_CHECKOUT_ENABLED='disabled' }
+        if ($name -in @('server-dev','medusa')) { $envMap.MVDW_GUEST_ORDER_ORIGIN='http://127.0.0.1:5000' }
+        if ($name -eq 'server-dev' -or $name -eq 'medusa') { $envMap.NODE_ENV='development' }
+        if ($name -eq 'server-prod') { $envMap.NODE_ENV='production' }
         $envMap.MVDW_GUEST_CART_SECRET='d'*64
         $envMap.MVDW_GUEST_INTERNAL_URL='http://medusa:9000'
         $envMap.MVDW_GUEST_TRUSTED_PROXIES='[]'
         $envMap.STRIPE_API_KEY='sk_test_fiction=value'
         $config.services[$name]=@{environment=$envMap;ports=@(@{host_ip='127.0.0.1';published=[string]$ports[0];target=$ports[1]})}
     }
-    $config.services.medusa.ports+=@{host_ip='127.0.0.1';published='5228';target=5173}
     $config.services.postgres.volumes=@(@{type='volume';source='data';target='/var/lib/postgresql/data'})
     return ($config | ConvertTo-Json -Depth 10 | ConvertFrom-Json)
 }
-$accepted=0
-foreach ($adminPublished in @($false,$true)) {
-    $resolvedConfig=Fixture; $service=$resolvedConfig.services.medusa
-    if (-not $adminPublished) { $service.ports=@($service.ports | Where-Object published -ne '5228') }
-    Test-GuestCompose | Out-Null
-    $ports=@($service.ports | ForEach-Object { "$($_.host_ip):$($_.published):$($_.target)" } | Sort-Object)
-    if (($guestExpectedPorts.medusa | Sort-Object) -join ',' -cne ($ports -join ',')) { throw 'Runtime port expectations differ from accepted configuration.' }
-    $accepted++
-}
+$resolvedConfig=Fixture; $service=$resolvedConfig.services.medusa
+Test-GuestCompose | Out-Null
+$ports=@($service.ports | ForEach-Object { "$($_.host_ip):$($_.published):$($_.target)" } | Sort-Object)
+if (($guestExpectedPorts.medusa | Sort-Object) -join ',' -cne ($ports -join ',')) { throw 'Runtime port expectations differ from accepted configuration.' }
+$accepted=1
 $rejected=0
 foreach ($fault in @('prod-secret','public-port','extra-publication','volume-change','stripe-change','shared-proof',
     'admin-ipv4','admin-ipv6','admin-no-host','admin-lan','admin-wrong-target','admin-wrong-published','admin-duplicate','admin-extra-public',
     'api-missing','api-ipv4','api-ipv6','api-no-host','api-only-admin')) {
     $resolvedConfig=Fixture; $service=$resolvedConfig.services.medusa
+    if ($fault -like 'admin-*' -or $fault -eq 'api-only-admin') {
+        $service.ports+=@{host_ip='127.0.0.1';published='5228';target=5173}
+    }
     switch ($fault) {
         'prod-secret' { $resolvedConfig.services.'server-prod'.environment.MVDW_GUEST_INTERNAL_SECRET=$guestKeys.MVDW_GUEST_INTERNAL_SECRET }
         'public-port' { $resolvedConfig.services.postgres.ports[0].host_ip='0.0.0.0' }
@@ -73,7 +78,7 @@ foreach ($fault in @('prod-secret','public-port','extra-publication','volume-cha
     if (-not $failed) { throw 'Unsafe configuration accepted.' }
     $rejected++
 }
-if ($accepted -ne 2 -or $rejected -ne 19) { throw 'Guard cases incomplete.' }
+if ($accepted -ne 1 -or $rejected -ne 19) { throw 'Guard cases incomplete.' }
 Write-Output "GUEST_STEP5_CONFIGURATION_GUARDS=SUCCESS ACCEPTED=$accepted REJECTED=$rejected"
 
 & {
@@ -102,62 +107,77 @@ Write-Output "GUEST_STEP5_CONFIGURATION_GUARDS=SUCCESS ACCEPTED=$accepted REJECT
             }
         }
     }
+    $currentIds=@{}
+    $runtimeContainers=@{}
     function D([string[]]$Arguments) {
         $command=$Arguments -join ' '
-        switch -CaseSensitive ($command) {
-            'fiction-compose config --format json' { return ($fixture | ConvertTo-Json -Depth 20) }
-            '--context fiction image inspect ecom-modern-dockerise-server-dev --format {{.Id}}' { return 'fiction-image' }
-            'fiction-compose up -d --no-deps --no-build --pull never --force-recreate server-dev' {
-                $calls.Add($command)
-                return
+        if ($command -ceq 'fiction-compose config --format json') { return ($fixture | ConvertTo-Json -Depth 20) }
+        if ($command -ceq '--context fiction image inspect ecom-modern-dockerise-server-dev --format {{.Id}}') { return 'fiction-image' }
+        if ($command -match '^fiction-compose up -d --no-deps --no-build --pull never --force-recreate (server-dev|medusa)$') {
+            $name=$Matches[1]
+            $calls.Add($name)
+            $entry=$fixture.services.$name
+            $envMap=@{}
+            foreach ($property in $entry.environment.PSObject.Properties) { $envMap[$property.Name]=[string]$property.Value }
+            if ($scenario -eq "wrong-runtime-$name") {
+                if ($guestCheckoutFlag -eq 'local-a2') { $envMap.MVDW_GUEST_CHECKOUT_ENABLED='disabled' }
+                else { $envMap.MVDW_GUEST_CHECKOUT_ENABLED='local-a2' }
             }
-            'fiction-compose ps --all --quiet server-dev' { return 'new' }
-            '--context fiction inspect --format {{json .}} new' { return ($newContainer | ConvertTo-Json -Depth 20) }
-            default { throw "Unexpected mocked operation: $command" }
+            $id="new-$name"
+            $runtimeContainers[$id]=Make-Container $name $envMap $entry.ports $id $composeFiles
+            $currentIds[$name]=$id
+            return
         }
+        if ($command -match '^fiction-compose ps --all --quiet (server-dev|medusa)$') {
+            return $currentIds[$Matches[1]]
+        }
+        if ($command -match '^--context fiction inspect --format \{\{json \.\}\} (.+)$') {
+            $id=$Matches[1]
+            if ($runtimeContainers.ContainsKey($id)) { return ($runtimeContainers[$id] | ConvertTo-Json -Depth 20) }
+            foreach ($name in @('server-dev','server-prod','postgres','medusa')) {
+                if ($guestBefore.ContainsKey($name) -and $guestBefore[$name].Id -ceq $id) {
+                    return ($guestBefore[$name] | ConvertTo-Json -Depth 20)
+                }
+            }
+            throw "Unknown fictional container: $id"
+        }
+        throw "Unexpected mocked operation: $command"
     }
     function Invoke-WebRequest { [pscustomobject]@{StatusCode=200} }
     $docker=@('--context','fiction')
-    foreach ($scenario in @('enable','disable','wrong-origin','wrong-node-env','wrong-flag','unknown-overlay','wrong-runtime-flag')) {
+    foreach ($scenario in @('enable','disable','enable-medusa-already','wrong-origin','wrong-node-env','wrong-flag','unknown-overlay','wrong-runtime-server-dev')) {
         $calls=New-Object 'System.Collections.Generic.List[string]'
         $guestCheckoutFlag=if ($scenario -eq 'disable') { 'disabled' } else { 'local-a2' }
+        $guestMedusaCheckoutFlag=$guestCheckoutFlag
+        $expressInitialFlag=if ($scenario -eq 'disable') { 'local-a2' } else { 'disabled' }
+        $medusaInitialFlag=if ($scenario -in @('disable','enable-medusa-already')) { 'local-a2' } else { 'disabled' }
         $fixture=Fixture
         $fixture.services.medusa.ports=@($fixture.services.medusa.ports | Where-Object published -ne '5228')
+        $fixture.services.medusa.environment.MVDW_GUEST_CHECKOUT_ENABLED=$guestMedusaCheckoutFlag
         $guestBefore=@{}
+        $runtimeContainers=@{}
+        $currentIds=@{}
         foreach ($name in @('server-dev','server-prod','postgres','medusa')) {
             $entry=$fixture.services.$name
             $envMap=@{}
-            foreach ($p in $entry.environment.PSObject.Properties) { $envMap[$p.Name]=$p.Value }
-            $envMap.NODE_ENV='development'
-            $envMap.MVDW_GUEST_ORDER_ORIGIN='http://127.0.0.1:5000'
-            $envMap.MVDW_GUEST_CHECKOUT_ENABLED=''
+            foreach ($property in $entry.environment.PSObject.Properties) { $envMap[$property.Name]=$property.Value }
             foreach ($port in $entry.ports) { $port | Add-Member NoteProperty protocol 'tcp' }
             $files=$composeFiles
             if ($name -eq 'server-dev') {
-                $envMap.MVDW_GUEST_CHECKOUT_ENABLED=$guestCheckoutFlag
+                $entry.environment.MVDW_GUEST_CHECKOUT_ENABLED=$guestCheckoutFlag
+                $envMap.MVDW_GUEST_CHECKOUT_ENABLED=$expressInitialFlag
                 $files=$composeFiles+@('-')
                 if ($scenario -eq 'unknown-overlay') { $files=$composeFiles+@('other.yaml') }
             }
             if ($name -eq 'medusa') {
-                $envMap.MVDW_GUEST_CHECKOUT_ENABLED='local-a2'
+                $envMap.MVDW_GUEST_CHECKOUT_ENABLED=$medusaInitialFlag
                 $envMap.MVDW_PAY_PROTECTION_ENABLED='true'
                 $envMap.STRIPE_CHECKOUT_ENVIRONMENT='test'
                 $envMap.DATABASE_URL=$appUrl
-                $envMap.STRIPE_WEBHOOK_SECRET='whsec_configfiction'
-            }
-            $entry.environment=[pscustomobject]$envMap
-            if ($name -eq 'server-dev') {
-                $actual=$envMap.Clone()
-                if ($scenario -eq 'wrong-runtime-flag') { $actual.MVDW_GUEST_CHECKOUT_ENABLED='disabled' }
-                $newContainer=Make-Container $name $actual $entry.ports 'new' $composeFiles
-                $envMap=$envMap.Clone()
-                $envMap.MVDW_GUEST_CHECKOUT_ENABLED='local-a2'
-            }
-            if ($name -eq 'medusa') {
-                $envMap=$envMap.Clone()
                 $envMap.STRIPE_WEBHOOK_SECRET='whsec_runtimefiction'
             }
-            $guestBefore[$name]=Make-Container $name $envMap $entry.ports 'old' $files
+            $guestBefore[$name]=Make-Container $name $envMap $entry.ports "old-$name" $files
+            $currentIds[$name]=$guestBefore[$name].Id
         }
         switch ($scenario) {
             'wrong-origin' { $fixture.services.'server-dev'.environment.MVDW_GUEST_ORDER_ORIGIN='http://localhost:5000' }
@@ -166,14 +186,26 @@ Write-Output "GUEST_STEP5_CONFIGURATION_GUARDS=SUCCESS ACCEPTED=$accepted REJECT
         }
         $failure=$null
         try { $result=Invoke-GuestExpressCheckout } catch { $failure=$_ }
-        if ($scenario -in @('enable','disable')) {
+        if ($scenario -in @('enable','disable','enable-medusa-already')) {
             if ($failure) { throw $failure }
-            $expected=if ($scenario -eq 'enable') { 'ENABLED' } else { 'DISABLED' }
-            if ($calls.Count -ne 1 -or $result -cne "GUEST_CHECKOUT=$expected") { throw 'Explicit checkout transition not confirmed.' }
+            $expected=if ($scenario -eq 'disable') { 'DISABLED' } else { 'ENABLED' }
+            $expectedCalls=switch ($scenario) {
+                enable { @('medusa','server-dev') }
+                disable { @('server-dev','medusa') }
+                default { @('server-dev') }
+            }
+            if (($calls -join ',') -cne ($expectedCalls -join ',') -or
+                $result -cne "GUEST_CHECKOUT=$expected EXPRESS=$expected MEDUSA=$expected") {
+                throw "Explicit dual checkout transition or order not confirmed: scenario=$scenario calls=$($calls -join ',') result=$result."
+            }
         } else {
-            $expectedCalls=if ($scenario -eq 'wrong-runtime-flag') { 1 } else { 0 }
+            $expectedCalls=if ($scenario -eq 'wrong-runtime-server-dev') { 2 } else { 0 }
             if (-not $failure -or $calls.Count -ne $expectedCalls) { throw "Guest checkout protection failed: $scenario" }
+            if ($scenario -eq 'wrong-runtime-server-dev' -and
+                $failure.Exception.Message -notmatch 'failed at guest-express-recreation.*EXPRESS=DISABLED MEDUSA=ENABLED') {
+                throw "Partial dual checkout failure did not report actual service states: $($failure.Exception.Message)"
+            }
         }
     }
 }
-Write-Output 'GUEST_EXPRESS_CHECKOUT_TRANSITION=SUCCESS'
+Write-Output 'GUEST_DUAL_CHECKOUT_TRANSITION=SUCCESS'

@@ -129,12 +129,14 @@ if ($errors.Count) { throw 'Guest helper syntax failed.' }
 $definition=@($guestAst.FindAll({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-GuestEnv'},$true))
 . ([scriptblock]::Create($definition[0].Extent.Text))
 & {
+    $script:guestMedusaCheckoutFlag='local-a2'
     function New-Fixture {
         $script:guestKeys=@{MVDW_GUEST_INTERNAL_SECRET=('a'*64);MVDW_GUEST_LIMIT_PEPPER=('b'*64);MVDW_GUEST_FIRST_ACCESS_SECRET=('c'*64)}
         $script:config=[pscustomobject]@{services=[pscustomobject]@{}}
         $script:guestBefore=@{}
         foreach ($name in @('medusa','server-dev','server-prod','postgres')) {
             $envMap=[ordered]@{MVDW_GUEST_CART_SECRET=('d'*64);MVDW_GUEST_CHECKOUT_ENABLED='local-a2';MVDW_GUEST_ORDER_ORIGIN='http://127.0.0.1:5000';MVDW_GUEST_INTERNAL_URL='http://medusa:9000';MVDW_GUEST_TRUSTED_PROXIES='[]'}
+            if ($name -eq 'medusa') { $envMap.MVDW_GUEST_CHECKOUT_ENABLED=$guestMedusaCheckoutFlag }
             foreach ($key in $guestKeys.Keys) {
                 $envMap[$key]=''
                 if ($name -eq 'medusa' -or ($name -eq 'server-dev' -and $key -eq 'MVDW_GUEST_INTERNAL_SECRET')) { $envMap[$key]=$guestKeys[$key] }
@@ -146,10 +148,18 @@ $definition=@($guestAst.FindAll({param($n) $n -is [System.Management.Automation.
     }
     New-Fixture
     Assert-A2GuestSigningCompose
+    $guestMedusaCheckoutFlag='disabled'
+    $config.services.medusa.environment.MVDW_GUEST_CHECKOUT_ENABLED='disabled'
+    $guestBefore.medusa.Config.Env=@($guestBefore.medusa.Config.Env | ForEach-Object {
+        if ($_ -match '^MVDW_GUEST_CHECKOUT_ENABLED=') { 'MVDW_GUEST_CHECKOUT_ENABLED=disabled' } else { $_ }
+    })
+    Assert-A2GuestSigningCompose
     # The diagnostic/sync resolves Express closed without recreating the running authorized container.
     $config.services.'server-dev'.environment.MVDW_GUEST_CHECKOUT_ENABLED='disabled'
     Assert-A2GuestSigningCompose
-    foreach ($fault in @('missing-key','prod-recipient','express-pepper','running-secret','running-proof','public-config','public-running','channel-origin','channel-url','shared-proof')) {
+    foreach ($fault in @('missing-key','prod-recipient','express-pepper','running-secret','running-proof','public-config','public-running',
+        'admin-config','admin-runtime','medusa-config-flag','medusa-runtime-flag','channel-origin','channel-url','shared-proof')) {
+        $guestMedusaCheckoutFlag='local-a2'
         New-Fixture
         switch ($fault) {
             missing-key { $service.environment.PSObject.Properties.Remove('MVDW_GUEST_INTERNAL_SECRET') }
@@ -159,6 +169,16 @@ $definition=@($guestAst.FindAll({param($n) $n -is [System.Management.Automation.
             running-proof { $guestBefore.medusa.Config.Env=@($guestBefore.medusa.Config.Env | Where-Object { $_ -notmatch '^MVDW_GUEST_CART_SECRET=' }) }
             public-config { $service.ports[0].host_ip='0.0.0.0' }
             public-running { $guestBefore.medusa.HostConfig.PortBindings.'fiction/tcp'[0].HostIp='0.0.0.0' }
+            admin-config { $service.ports+=@([pscustomobject]@{host_ip='127.0.0.1';published='5228';target=5173}) }
+            admin-runtime {
+                $guestBefore.medusa.HostConfig.PortBindings | Add-Member -NotePropertyName '5173/tcp' -NotePropertyValue @([pscustomobject]@{HostIp='127.0.0.1';HostPort='5228'})
+            }
+            medusa-config-flag { $service.environment.MVDW_GUEST_CHECKOUT_ENABLED='disabled' }
+            medusa-runtime-flag {
+                $guestBefore.medusa.Config.Env=@($guestBefore.medusa.Config.Env | ForEach-Object {
+                    if ($_ -match '^MVDW_GUEST_CHECKOUT_ENABLED=') { 'MVDW_GUEST_CHECKOUT_ENABLED=disabled' } else { $_ }
+                })
+            }
             channel-origin { $config.services.'server-dev'.environment.MVDW_GUEST_ORDER_ORIGIN='http://localhost:5000' }
             channel-url { $config.services.'server-dev'.environment.MVDW_GUEST_INTERNAL_URL='http://other:9000' }
             shared-proof { $service.environment.MVDW_GUEST_CART_SECRET=$guestKeys.MVDW_GUEST_FIRST_ACCESS_SECRET }
@@ -169,3 +189,39 @@ $definition=@($guestAst.FindAll({param($n) $n -is [System.Management.Automation.
     }
 }
 Write-Output 'A2_SIGNING_GUEST_GUARDS=SUCCESS'
+
+# Run the Compose boundary in the caller's process with a simulated Docker command.
+$definition=$ast.Find({param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-A2SigningCompose'},$true)
+. ([scriptblock]::Create($definition.Extent.Text))
+& {
+    function Assert-NoGuestOverride {
+        if ((Test-Path Env:A2_MEDUSA_GUEST_CHECKOUT_ENABLED) -or (Test-Path Env:A2_EXPRESS_GUEST_CHECKOUT)) {
+            throw 'Expected both process overrides to be absent.'
+        }
+    }
+    function Invoke-A2PrivateDocker([string[]]$Arguments) {
+        if ($env:A2_MEDUSA_GUEST_CHECKOUT_ENABLED -cne $recorded -or (Test-Path Env:A2_EXPRESS_GUEST_CHECKOUT)) {
+            throw 'Simulated Compose received an unexpected guest authorization.'
+        }
+        if ($Arguments -contains $failAt) { throw 'Simulated Compose failure.' }
+        return 'simulated'
+    }
+    Assert-NoGuestOverride
+    foreach ($recorded in @('disabled','local-a2')) {
+        foreach ($failAt in @('none','up')) {
+            $failed=$false
+            try {
+                foreach ($operation in @('config','config','up')) {
+                    $result=Invoke-A2SigningCompose @('compose',$operation) $recorded
+                    if ($result -cne 'simulated') { throw 'Missing simulated Compose result.' }
+                }
+            } catch {
+                if ($_.Exception.Message -cne 'Simulated Compose failure.') { throw }
+                $failed=$true
+            }
+            Assert-NoGuestOverride
+            if ($failed -ne ($failAt -eq 'up')) { throw 'Unexpected synchronization result.' }
+        }
+    }
+}
+Write-Output 'A2_SIGNING_GUEST_ENV_CLEANUP=SUCCESS'

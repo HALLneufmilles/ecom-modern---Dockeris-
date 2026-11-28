@@ -62,10 +62,6 @@ function Test-GuestCompose([switch]$ExpressOnly) {
     foreach ($name in @($expected.Keys)) {
         $s=$resolvedConfig.services.$name
         $ports=@($s.ports | ForEach-Object { "$($_.host_ip):$($_.published):$($_.target)" } | Sort-Object)
-        # Optional local Admin publication; retain the resolved set for runtime checks.
-        if ($name -eq 'medusa' -and $ports -ccontains '127.0.0.1:5228:5173') {
-            $expected.medusa+=@('127.0.0.1:5228:5173')
-        }
         if (($ports -join ',') -cne (($expected[$name] | Sort-Object) -join ',')) { throw 'Local publication configuration refused.' }
         foreach ($key in $guestKeys.Keys) {
             $want=''
@@ -111,12 +107,24 @@ function Assert-GuestExpressCheckout($Environment,[string]$ExpectedFlag) {
         throw 'Express guest checkout configuration differs from the requested authorization.'
     }
 }
+function Assert-GuestMedusaCheckout($Environment,[string]$ExpectedFlag) {
+    if ($Environment['NODE_ENV'] -cne 'development' -or
+        $Environment['MVDW_GUEST_CHECKOUT_ENABLED'] -cne $ExpectedFlag -or
+        $Environment['MVDW_GUEST_ORDER_ORIGIN'] -cne 'http://127.0.0.1:5000') {
+        throw 'Medusa guest checkout configuration differs from the requested authorization.'
+    }
+}
 function Assert-GuestCheckoutCompose {
     $express=@{}
     foreach ($property in $resolvedConfig.services.'server-dev'.environment.PSObject.Properties) {
         $express[$property.Name]=[string]$property.Value
     }
     Assert-GuestExpressCheckout $express $guestCheckoutFlag
+    $medusa=@{}
+    foreach ($property in $resolvedConfig.services.medusa.environment.PSObject.Properties) {
+        $medusa[$property.Name]=[string]$property.Value
+    }
+    Assert-GuestMedusaCheckout $medusa $guestMedusaCheckoutFlag
     foreach ($port in $resolvedConfig.services.'server-dev'.ports) {
         if ($port.protocol -cne 'tcp') { throw 'Unexpected Express port protocol.' }
     }
@@ -141,71 +149,128 @@ function Assert-GuestRecordedFiles($Container,[switch]$AllowStdinTransition) {
     if ($AllowStdinTransition -and ($files -join '|') -ieq (($composeFiles+@('-')) -join '|')) { return }
     throw 'Recorded local guest Compose files refused.'
 }
-function Invoke-GuestExpressCheckout {
-    $script:phase='guest-express-checkout-preflight'
-    $before=$guestBefore['server-dev']
-    Assert-GuestRecordedFiles $guestBefore.medusa
-    # Only the explicit Express recreation can replace the documented stdin overlay.
-    Assert-GuestRecordedFiles $before -AllowStdinTransition
-    $backendEnv=Get-GuestEnv $guestBefore.medusa
-    Assert-GuestExpressCheckout $backendEnv 'local-a2'
-    if ($backendEnv['MVDW_PAY_PROTECTION_ENABLED'] -cne 'true' -or
-        $backendEnv['STRIPE_CHECKOUT_ENVIRONMENT'] -cne 'test' -or
-        $backendEnv['STRIPE_API_KEY'] -cnotmatch '^(sk|rk)_test_' -or
-        $backendEnv['DATABASE_URL'] -cne $appUrl -or
-        $guestBefore.medusa.Config.Image -cne 'mvdw-a2-medusa:local') {
-        throw 'Existing protected local test backend required.'
+function Write-GuestCheckoutState($Environment) {
+    $state=if ($Environment['MVDW_GUEST_CHECKOUT_ENABLED'] -ceq 'local-a2') { 'ENABLED' } else { 'DISABLED' }
+    Write-Output "GUEST_CHECKOUT=$state"
+}
+function Get-GuestCheckoutState($Environment) {
+    if ($Environment['MVDW_GUEST_CHECKOUT_ENABLED'] -ceq 'local-a2') { return 'ENABLED' }
+    if ($Environment['MVDW_GUEST_CHECKOUT_ENABLED'] -ceq 'disabled') { return 'DISABLED' }
+    return 'INVALID'
+}
+function Get-GuestCheckoutRuntimeState {
+    $states=@{express='UNKNOWN';medusa='UNKNOWN'}
+    foreach ($entry in @(@{key='express';service='server-dev'},@{key='medusa';service='medusa'})) {
+        try {
+            $id=(D ($compose+@('ps','--all','--quiet',$entry.service))).Trim()
+            if (-not $id) { continue }
+            $container=Read-GuestContainer $id
+            $states[$entry.key]=Get-GuestCheckoutState (Get-GuestEnv $container)
+        } catch { }
     }
-    $resolvedConfig=D ($compose+@('config','--format','json')) | ConvertFrom-Json
-    $service=$resolvedConfig.services.medusa
-    Test-GuestCompose -ExpressOnly | Out-Null
-    Assert-GuestCheckoutCompose
-    foreach ($name in $guestBefore.Keys) {
-        $actual=@(Get-GuestContainerPorts $guestBefore[$name] | Sort-Object)
-        if (($actual -join ',') -cne (($guestExpectedPorts[$name] | Sort-Object) -join ',')) {
-            throw 'Existing local publication mismatch.'
-        }
+    return $states
+}
+function Write-GuestCheckoutFailureState([string]$FailedPhase) {
+    $states=Get-GuestCheckoutRuntimeState
+    throw "Guest checkout transition failed at $FailedPhase. Actual state: EXPRESS=$($states.express) MEDUSA=$($states.medusa). No automatic rollback was run."
+}
+function Wait-GuestCheckoutHealth([string]$Service) {
+    $url=if ($Service -eq 'medusa') { 'http://127.0.0.1:9000/health' } else { 'http://127.0.0.1:5000/' }
+    $script:phase="guest-$Service-health"
+    for ($attempt=0;$attempt -lt 20;$attempt++) {
+        try {
+            $response=Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 3 -ErrorAction Stop
+            if ($response.StatusCode -eq 200) { return }
+        } catch { }
+        Start-Sleep -Seconds 2
     }
-    $beforeEnv=Get-GuestEnv $before
-    $expressConfig=$resolvedConfig.services.'server-dev'
-    foreach ($property in $expressConfig.environment.PSObject.Properties) {
-        if ($property.Name -in @('NODE_ENV','MVDW_GUEST_CHECKOUT_ENABLED')) { continue }
-        if ([string]$beforeEnv[$property.Name] -cne [string]$property.Value) {
-            throw 'Express settings outside guest checkout authorization would change.'
-        }
-    }
-    $script:phase='guest-express-checkout-recreation'
-    D ($compose+@('up','-d','--no-deps','--no-build','--pull','never','--force-recreate','server-dev')) | Out-Null
-    $id=(D ($compose+@('ps','--all','--quiet','server-dev'))).Trim()
+    throw "$Service health not validated."
+}
+function Set-GuestCheckoutService([string]$Service,[string]$ExpectedFlag) {
+    $composeService=if ($Service -eq 'express') { 'server-dev' } else { 'medusa' }
+    $before=$guestBefore[$composeService]
+    $script:phase="guest-$Service-recreation"
+    D ($compose+@('up','-d','--no-deps','--no-build','--pull','never','--force-recreate',$composeService)) | Out-Null
+    $id=(D ($compose+@('ps','--all','--quiet',$composeService))).Trim()
+    if (-not $id) { throw "$Service container unavailable after recreation." }
     $after=Read-GuestContainer $id
     Assert-GuestRecordedFiles $after
     if ($after.Id -ceq $before.Id -or -not $after.State.Running -or $after.Image -cne $before.Image -or
         $after.Config.Labels.'com.docker.compose.project' -cne 'ecom-modern-dockerise' -or
-        $after.Config.Labels.'com.docker.compose.service' -cne 'server-dev' -or
-        (@(Get-GuestContainerPorts $after | Sort-Object) -join ',') -cne ($guestExpectedPorts['server-dev'] -join ',')) {
-        throw 'Express recreation not validated.'
+        $after.Config.Labels.'com.docker.compose.service' -cne $composeService -or
+        (@(Get-GuestContainerPorts $after | Sort-Object) -join ',') -cne (($guestExpectedPorts[$composeService] | Sort-Object) -join ',')) {
+        throw "$Service recreation not validated."
     }
     $afterEnv=Get-GuestEnv $after
-    Assert-GuestExpressCheckout $afterEnv $guestCheckoutFlag
-    foreach ($property in $expressConfig.environment.PSObject.Properties) {
-        if ([string]$afterEnv[$property.Name] -cne [string]$property.Value) { throw 'Actual Express environment differs from resolved configuration.' }
+    if ($Service -eq 'express') { Assert-GuestExpressCheckout $afterEnv $ExpectedFlag }
+    else { Assert-GuestMedusaCheckout $afterEnv $ExpectedFlag }
+    foreach ($property in $resolvedConfig.services.$composeService.environment.PSObject.Properties) {
+        if ([string]$afterEnv[$property.Name] -cne [string]$property.Value) {
+            throw "Actual $Service environment differs from resolved configuration."
+        }
     }
-    $script:phase='guest-express-checkout-health'
-    for ($attempt=0;$attempt -lt 15;$attempt++) {
-        try {
-            $response=Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:5000/' -TimeoutSec 3 -ErrorAction Stop
-            if ($response.StatusCode -eq 200) {
-                Write-GuestCheckoutState $afterEnv
-                return
-            }
-        } catch { }
-        Start-Sleep -Seconds 2
-    }
-    throw 'Express health not validated. Do not repeat blindly.'
 }
-function Write-GuestCheckoutState($Environment) {
-    $state=if ($Environment['MVDW_GUEST_CHECKOUT_ENABLED'] -ceq 'local-a2') { 'ENABLED' } else { 'DISABLED' }
-    Write-Output "GUEST_CHECKOUT=$state"
+function Invoke-GuestExpressCheckout {
+    $script:phase='guest-checkout-preflight'
+    try {
+        $before=$guestBefore['server-dev']
+        Assert-GuestRecordedFiles $guestBefore.medusa
+        # Only the explicit Express recreation can replace the documented stdin overlay.
+        Assert-GuestRecordedFiles $before -AllowStdinTransition
+        $backendEnv=Get-GuestEnv $guestBefore.medusa
+        $medusaState=Get-GuestCheckoutState $backendEnv
+        if ($medusaState -eq 'INVALID') { throw 'Existing Medusa guest authorization is not explicit.' }
+        Assert-GuestMedusaCheckout $backendEnv $(if ($medusaState -eq 'ENABLED') { 'local-a2' } else { 'disabled' })
+        if ($backendEnv['MVDW_GUEST_ORDER_ORIGIN'] -cne 'http://127.0.0.1:5000' -or
+            $backendEnv['MVDW_PAY_PROTECTION_ENABLED'] -cne 'true' -or
+            $backendEnv['STRIPE_CHECKOUT_ENVIRONMENT'] -cne 'test' -or
+            $backendEnv['STRIPE_API_KEY'] -cnotmatch '^(sk|rk)_test_' -or
+            $backendEnv['DATABASE_URL'] -cne $appUrl -or
+            $guestBefore.medusa.Config.Image -cne 'mvdw-a2-medusa:local') {
+            throw 'Existing protected local test backend required.'
+        }
+        $resolvedConfig=D ($compose+@('config','--format','json')) | ConvertFrom-Json
+        $service=$resolvedConfig.services.medusa
+        Test-GuestCompose -ExpressOnly | Out-Null
+        Assert-GuestCheckoutCompose
+        foreach ($name in $guestBefore.Keys) {
+            $actual=@(Get-GuestContainerPorts $guestBefore[$name] | Sort-Object)
+            if (($actual -join ',') -cne (($guestExpectedPorts[$name] | Sort-Object) -join ',')) {
+                throw 'Existing local publication mismatch.'
+            }
+        }
+        $beforeEnv=Get-GuestEnv $before
+        $expressState=Get-GuestCheckoutState $beforeEnv
+        if ($expressState -eq 'INVALID') { throw 'Existing Express guest authorization is not explicit.' }
+        Assert-GuestExpressCheckout $beforeEnv $(if ($expressState -eq 'ENABLED') { 'local-a2' } else { 'disabled' })
+        $expressConfig=$resolvedConfig.services.'server-dev'
+        foreach ($property in $expressConfig.environment.PSObject.Properties) {
+            if ($property.Name -in @('NODE_ENV','MVDW_GUEST_CHECKOUT_ENABLED')) { continue }
+            if ([string]$beforeEnv[$property.Name] -cne [string]$property.Value) {
+                throw 'Express settings outside guest checkout authorization would change.'
+            }
+        }
+        if ($guestCheckoutFlag -ceq 'local-a2') {
+            if ($medusaState -ne 'ENABLED') { Set-GuestCheckoutService medusa $guestMedusaCheckoutFlag }
+            Wait-GuestCheckoutHealth medusa
+            if ($expressState -ne 'ENABLED') { Set-GuestCheckoutService express $guestCheckoutFlag }
+            Wait-GuestCheckoutHealth express
+        } else {
+            if ($expressState -ne 'DISABLED') { Set-GuestCheckoutService express $guestCheckoutFlag }
+            Wait-GuestCheckoutHealth express
+            if ($medusaState -ne 'DISABLED') { Set-GuestCheckoutService medusa $guestMedusaCheckoutFlag }
+            Wait-GuestCheckoutHealth medusa
+        }
+        $states=Get-GuestCheckoutRuntimeState
+        $expectedState=if ($guestCheckoutFlag -ceq 'local-a2') { 'ENABLED' } else { 'DISABLED' }
+        if ($states.express -cne $expectedState -or $states.medusa -cne $expectedState) {
+            throw "Effective checkout state differs from requested $expectedState."
+        }
+        Write-Output "GUEST_CHECKOUT=$expectedState EXPRESS=$($states.express) MEDUSA=$($states.medusa)"
+    } catch {
+        $failedPhase=$script:phase
+        Write-GuestCheckoutFailureState $failedPhase
+    }
 }
 function Invoke-GuestStep5 {
     Assert-GuestCheckoutCompose
