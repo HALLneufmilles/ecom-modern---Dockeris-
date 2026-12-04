@@ -29,6 +29,36 @@ const db = admin.firestore();
 test("F-01 / F-02 / F-03 - inscription, déconnexion et reconnexion", async ({ page }) => {
   const email = `playwright-${Date.now()}@example.test`;
   const password = "Baseline123!";
+  const guestContexts = [];
+  const snapshot = (cart) => ({
+    id: cart.id, customer_id: cart.customer_id || null,
+    items: cart.items.map(({ id, variant_id, quantity }) => ({ id, variant_id, quantity })),
+  });
+  const createGuestCart = async (variantId) => {
+    const context = await page.context().browser().newContext();
+    guestContexts.push(context);
+    const guestPage = await context.newPage();
+    await guestPage.goto(new URL("/", page.url()).href);
+    const result = await guestPage.evaluate(async (variantId) => {
+      const response = await fetch("/medusa-cart/items", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ variantId, quantity: 1 }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, variantId);
+    expect(result.status).toBe(200);
+    const proof = (await context.cookies()).find((cookie) => cookie.name === "mvdw_guest_cart_proof");
+    expect(proof).toBeTruthy();
+    return { guestPage, cart: result.body.cart, proof };
+  };
+  const readGuestCart = async ({ guestPage, cart }) => {
+    const result = await guestPage.evaluate(async (id) => {
+      const response = await fetch(`/medusa-cart/${encodeURIComponent(id)}`);
+      return { status: response.status, body: await response.json() };
+    }, cart.id);
+    expect(result.status).toBe(200);
+    return result.body.cart;
+  };
 
   try {
     await page.goto("/");
@@ -47,6 +77,8 @@ test("F-01 / F-02 / F-03 - inscription, déconnexion et reconnexion", async ({ p
       return {
         id: cart.id,
         variantId: variant.id,
+        customerId: cart.customer_id || null,
+        itemId: cart.items[0].id,
         itemSubtotal: Number(cart.item_subtotal),
       };
     });
@@ -55,6 +87,11 @@ test("F-01 / F-02 / F-03 - inscription, déconnexion et reconnexion", async ({ p
     // F-01 - INSCRIPTION
     // ---------------------------------
 
+    const otherSignupCart = await createGuestCart(initialCart.variantId);
+    expect(initialCart.customerId).toBeNull();
+    expect(otherSignupCart.cart.id).not.toBe(initialCart.id);
+    const otherSignupBefore = snapshot(await readGuestCart(otherSignupCart));
+    expect(otherSignupBefore.customer_id).toBeNull();
     await page.goto("/signup");
 
     await expect(page.locator("#name")).toHaveAttribute("placeholder", "Username");
@@ -81,6 +118,15 @@ test("F-01 / F-02 / F-03 - inscription, déconnexion et reconnexion", async ({ p
     expect(user.name).toBe("Playwright Test");
     expect(await page.evaluate(() => sessionStorage.getItem("medusa_cart_id"))).toBe(initialCart.id);
     expect(await page.evaluate(() => localStorage.getItem("cart"))).toBeNull();
+    const attachedCart = await page.evaluate(async (id) => {
+      const response = await fetch(`/medusa-cart/${encodeURIComponent(id)}`);
+      return { status: response.status, body: await response.json() };
+    }, initialCart.id);
+    expect(attachedCart.status).toBe(200);
+    expect(attachedCart.body.cart.customer_id).toBeTruthy();
+    expect(attachedCart.body.cart.items).toHaveLength(1);
+    expect(attachedCart.body.cart.items[0]).toMatchObject({ id: initialCart.itemId, variant_id: initialCart.variantId, quantity: 1 });
+    expect(snapshot(await readGuestCart(otherSignupCart))).toEqual(otherSignupBefore);
 
     // ---------------------------------
     // F-03 - DÉCONNEXION
@@ -138,6 +184,11 @@ test("F-01 / F-02 / F-03 - inscription, déconnexion et reconnexion", async ({ p
     // F-02 - CONNEXION
     // ---------------------------------
 
+    const loginGuestCart = await createGuestCart(initialCart.variantId);
+    expect(loginGuestCart.cart.id).not.toBe(initialCart.id);
+    const loginGuestBefore = snapshot(await readGuestCart(loginGuestCart));
+    expect(loginGuestBefore.customer_id).toBeNull();
+    await page.context().addCookies([loginGuestCart.proof]);
     await page.goto("/login");
 
     await page.locator("#email").fill(email);
@@ -161,6 +212,9 @@ test("F-01 / F-02 / F-03 - inscription, déconnexion et reconnexion", async ({ p
     }, restoredCartId);
     expect(restoredCart.items).toHaveLength(1);
     expect(restoredCart.items[0].variant_id).toBe(initialCart.variantId);
+    expect(restoredCart.items[0].quantity).toBe(1);
+    expect(restoredCart.customer_id).toBe(attachedCart.body.cart.customer_id);
+    expect(snapshot(await readGuestCart(loginGuestCart))).toEqual(loginGuestBefore);
     const currentCustomerCart = await page.evaluate(async () => (
       fetch("/medusa-cart/current").then((response) => response.json())
     ));
@@ -234,6 +288,7 @@ test("F-01 / F-02 / F-03 - inscription, déconnexion et reconnexion", async ({ p
     expectCartTotals(restoredStandardCart, 0);
     expect(Number(restoredStandardCart.total)).toBe(Number(restoredStandardCart.item_subtotal));
   } finally {
+    await Promise.all(guestContexts.map((context) => context.close()));
     // Nettoyage systématique des données du compte de test.
     await Promise.all([
       db.collection("users").doc(email).delete(),
