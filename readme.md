@@ -1,7 +1,7 @@
 # Projet e-commerce — Storefront + Medusa + PostgreSQL
 
-**Version : v3**  
-**Date de publication : 21/11/2026**
+**Version : v4**  
+**Date de publication : 04/12/2026**
 
 <a id="table-des-matieres"></a>
 
@@ -45,6 +45,7 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v4 | 04/12/2026 | Actualisation des 13 renvois vers le Socle v5 et l’Infrastructure v14 à la suite de la consolidation documentaire du 04/12/2026. Aucune modification des procédures, commandes ou règles techniques. | `Documents du projet et localisation` ; chapitres 1, 2, 3, 4, 6, 7, 8 et 14 |
 | v3 | 21/11/2026 | 20/11/2026 — Consolidation de la procédure quotidienne validée, y compris après veille prolongée ; démarrage, santé Medusa, écouteurs Stripe, débogage à distance Chrome et rôle du Pont, commandes de démarrage/pause/reprise/arrêt et règles de transmission, arrêt, diagnostic Stripe et état du verrouillage invité (Express fermé, Medusa encore autorisé). Clarification des commandes génériques et des versions documentaires. Le double verrouillage approuvé reste à réaliser. | `Utilisation quotidienne`, `Documents du projet`, chapitres 3 à 8 et 10 à 14 (renvois et avertissements ciblés) |
 | v3 | 21/11/2026 | 20/11/2026 — Commandes de reprise de l’infrastructure réelle locale sous configuration A2 et autorisation explicite du paiement invité dans Express. Validation locale initialement en attente, désormais acquise pour la reprise et la transition Express (voir ligne précédente). | `Utilisation quotidienne` |
 | v2 | 30/10/2026 | Ajout des tests ciblés Phase A (Playwright, unitaires et intégrations) ; distinction entre simulation et PostgreSQL réel ; statut Checkout invité, procédure prudente de migration Medusa et mise à jour des références documentaires. | `Utilisation quotidienne — Lancer les tests`, `Documents du projet`, `Medusa`, `PostgreSQL`, `Stripe Checkout en local`, `Tests de non-régression`, `Pour aller plus loin` |
@@ -423,8 +424,8 @@ Les documents permanents du projet doivent être retrouvables depuis cette secti
 | `.env` | **racine locale uniquement — non commité** | secrets et variables d'environnement locales |
 | `docs/CARTOGRAPHIE_FONCTIONNELLE.md` | dossier `docs/` | fonctionnement métier, fiches F-01 à F-19 et cible fonctionnelle |
 | `docs/CODEX_PROJECT_BOOTSTRAP_v2.md` | dossier `docs/` | méthode générique de reprise / bootstrap d'un projet avec Codex |
-| `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md` | dossier `docs/` | architecture détaillée, socle modulaire, évolution multi-vendeur, production, Docker/Compose, Stripe, stockage, fournisseurs et coûts |
-| `docs/SOCLE_ECOMMERCE_MVDW_v4.md` | dossier `docs/` | règles métier et décisions du socle : panier, Customer, stock, Checkout et accès aux commandes invitées |
+| `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md` | dossier `docs/` | architecture détaillée, socle modulaire, évolution multi-vendeur, production, Docker/Compose, Stripe, stockage, fournisseurs et coûts |
+| `docs/SOCLE_ECOMMERCE_MVDW_v5.md` | dossier `docs/` | règles métier et décisions du socle : panier, Customer, stock, Checkout et accès aux commandes invitées |
 | `ChatGPT-Codex-Bridge` | dossier séparé du dépôt e-commerce | outil facultatif de collaboration ; voir [Chrome DevTools et Pont](#debugging-chrome) |
 | `docs/images/architecture/` | dossier `docs/` | schémas utilisés par le README et la documentation Infrastructure |
 
@@ -441,10 +442,10 @@ Je veux comprendre une fonction F-xx
 → docs/CARTOGRAPHIE_FONCTIONNELLE.md
 
 Je veux comprendre l'architecture ou un choix technique en détail
-→ docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md
+→ docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md
 
 Je veux retrouver les règles métier du socle et du Checkout invité
-→ docs/SOCLE_ECOMMERCE_MVDW_v4.md
+→ docs/SOCLE_ECOMMERCE_MVDW_v5.md
 
 Je veux réutiliser notre méthode sur un autre projet
 → docs/CODEX_PROJECT_BOOTSTRAP_v2.md
@@ -466,7 +467,7 @@ Le storefront reste le site visible par le client. Medusa prend progressivement 
 
 Medusa n'est donc pas une nouvelle interface graphique à la place de notre boutique : il devient le **moteur métier** auquel le storefront se connecte.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, sections *Rôle des composants* et *Architecture locale / production*.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md`, sections *Rôle des composants* et *Architecture locale / production*.
 
 ---
 
@@ -515,7 +516,7 @@ Medusa
 PostgreSQL
 ```
 
-> 📚 **Plus de détails :** `docs/CARTOGRAPHIE_FONCTIONNELLE.md` pour les fonctions F-01 à F-19 et `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md` pour les décisions d'architecture.
+> 📚 **Plus de détails :** `docs/CARTOGRAPHIE_FONCTIONNELLE.md` pour les fonctions F-01 à F-19 et `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md` pour les décisions d'architecture.
 
 ---
 
@@ -556,7 +557,7 @@ Un **conteneur** est une instance réellement exécutée à partir d'une image.
 
 ![Du Dockerfile au conteneur](./docs/images/architecture/03-docker-build-flow.png)
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, section *Architecture locale Docker / Docker Compose*. On y retrouve `build:`, `image:`, `target`, ports, volumes, noms d'images/conteneurs et différence local / production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md`, section *Architecture locale Docker / Docker Compose*. On y retrouve `build:`, `image:`, `target`, ports, volumes, noms d'images/conteneurs et différence local / production.
 
 ---
 
@@ -630,7 +631,7 @@ docker compose down
 
 Supprime les conteneurs et le réseau Compose. Après cela, `start` ne suffit plus.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md`.
 
 ---
 
@@ -763,7 +764,7 @@ PostgreSQL
       └── tables e-commerce
 ```
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, notamment le rôle du serveur Medusa, du Worker, de PostgreSQL et de Redis.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md`, notamment le rôle du serveur Medusa, du Worker, de PostgreSQL et de Redis.
 
 ---
 
@@ -833,7 +834,7 @@ La commande sécurisée utilisée après audit était :
 docker compose exec -T -w /medusa/apps/backend medusa ../../node_modules/.bin/medusa db:migrate --skip-scripts --skip-links --skip-search --all-or-nothing
 ```
 
-**Ce n'est pas une commande à relancer systématiquement :** elle applique toutes les migrations de schéma réellement en attente, pas seulement un fichier précis. Avant toute réutilisation, vérifier la base cible, la liste des migrations actives et les effets attendus, puis demander une autorisation explicite. Le détail des options est expliqué dans `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, §15.12.
+**Ce n'est pas une commande à relancer systématiquement :** elle applique toutes les migrations de schéma réellement en attente, pas seulement un fichier précis. Avant toute réutilisation, vérifier la base cible, la liste des migrations actives et les effets attendus, puis demander une autorisation explicite. Le détail des options est expliqué dans `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md`, §15.12.
 
 ### Afficher les volumes
 
@@ -843,7 +844,7 @@ docker volume ls
 
 > ⚠️ `postgres-data` contient les données locales. Ne pas le supprimer par habitude.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, sections sur les stockages, PostgreSQL, sauvegardes et architecture de production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md`, sections sur les stockages, PostgreSQL, sauvegardes et architecture de production.
 
 ---
 
@@ -908,7 +909,7 @@ Un délai explicitement configuré reste respecté.
 
 Carte bancaire et Link utilisent le même Checkout hébergé.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md`, section *Paiement Stripe, webhook et création d'Order Medusa* : Payment Provider, événements, signature `whsec_...`, paiement synchrone/asynchrone, idempotence et différence local / production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md`, section *Paiement Stripe, webhook et création d'Order Medusa* : Payment Provider, événements, signature `whsec_...`, paiement synchrone/asynchrone, idempotence et différence local / production.
 
 ---
 
@@ -1181,7 +1182,7 @@ Le README doit rester rapide à utiliser.
 Pour les explications de référence, consulter :
 
 ```text
-docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v13.md
+docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v14.md
 ```
 
 Ce document détaille notamment :

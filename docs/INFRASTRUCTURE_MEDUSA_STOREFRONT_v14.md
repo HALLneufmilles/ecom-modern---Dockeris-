@@ -1,4 +1,4 @@
-# INFRASTRUCTURE MEDUSA + STOREFRONT — v13
+# INFRASTRUCTURE MEDUSA + STOREFRONT — v14
 
 ## Table des matières
 
@@ -30,6 +30,8 @@
 12. [Principes commerciaux et avantages de l’architecture](#12-principes-commerciaux-et-avantages-de-larchitecture)
 13. [Propriété et réutilisation du code](#13-propriété-et-réutilisation-du-code)
 14. [Socle e-commerce MVDW configurable et évolution multi-vendeur](#14-socle-e-commerce-mvdw-configurable-et-évolution-multi-vendeur)
+    - [14.7 Déploiements multiboutiques et authentification](#147-déploiements-multiboutiques-et-authentification--conception-du-03122026)
+     - [Responsabilités d’exploitation et accès du personnel](#responsabilités-dexploitation-et-accès-du-personnel)
 15. [Architecture locale Docker / Docker Compose](#15-architecture-locale-docker--docker-compose)
     - [15.12 PostgreSQL : module guest-order-access et migrations](#1512-postgresql--module-guest-order-access-et-migrations)
     - [15.13 Comprendre MedusaJS, PostgreSQL, les conteneurs et les données](#1513-comprendre-medusajs-postgresql-les-conteneurs-et-les-données)
@@ -45,6 +47,14 @@
       - [15.15.1 Le laboratoire A2](#15151-le-laboratoire-a2)
       - [15.15.2 L'infrastructure réelle locale](#15152-linfrastructure-réelle-locale)
       - [15.15.3 Comparaison et distinction avec la production](#15153-comparaison-et-distinction-avec-la-production)
+    - [15.16 Validations A3-04 / SEC-01 : méthode intermédiaire sur l’infrastructure réelle locale](#1516-validations-a3-04--sec-01--méthode-intermédiaire-sur-linfrastructure-réelle-locale)
+      - [15.16.1 Pourquoi ne pas utiliser systématiquement le laboratoire A2 ?](#15161-pourquoi-ne-pas-utiliser-systématiquement-le-laboratoire-a2-)
+      - [15.16.2 Comptes, ressources et secrets de test](#15162-comptes-ressources-et-secrets-de-test)
+      - [15.16.3 Séparation des scénarios selon leur risque](#15163-séparation-des-scénarios-selon-leur-risque)
+      - [15.16.4 Répartition entre Codex, Playwright et validation humaine](#15164-répartition-entre-codex-playwright-et-validation-humaine)
+      - [15.16.5 Résultats acquis au 30/11/2026 et portée exacte](#15165-résultats-acquis-au-30112026-et-portée-exacte)
+      - [15.16.6 Difficultés observées et traitement approprié](#15166-difficultés-observées-et-traitement-approprié)
+      - [15.16.7 Méthode à réutiliser sur les prochains projets](#15167-méthode-à-réutiliser-sur-les-prochains-projets)
 16. [Paiement Stripe, webhook et création d’Order Medusa](#16-paiement-stripe-webhook-et-création-dorder-medusa)
     - [16.14 Statut du paiement invité dans la phase A](#1614-statut-du-paiement-invité-dans-la-phase-a)
     - [16.15 Accès aux Orders invitées : jetons et sessions internes](#1615-accès-aux-orders-invitées--jetons-et-sessions-internes)
@@ -67,6 +77,12 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v14 | 04/12/2026 | Consolidation des travaux en attente, responsabilités d’exploitation, préparation des comptes et séparation des interfaces. | § 14.5–14.7 ; sommaire |
+| v14 | 04/12/2026 | 03/12/2026 — Limitation de la largeur d’affichage des illustrations à deux tiers de la zone de lecture, proportions conservées. | Toutes les illustrations |
+| v14 | 04/12/2026 | 03/12/2026 — Comparaison datée des coûts et services, déploiements communs, isolation, sessions Seller conçues et limites. | 5 ; 14.5–14.7 ; sommaire |
+| v14 | 04/12/2026 | 03/12/2026 — Consolidation documentaire après validation utilisateur : architecture B confirmée comme référence, B+ conservée comme variante future, précisions sur le déploiement d’un même code source, Seller via formulaires MVDW, distinction remise/commission, illustrations architecturales et note de veille sur une future évolution de Medusa. | `14.5.1` ; `14.6` ; rappels 10 à 14 |
+| v14 | 04/12/2026 | 01/12/2026 — Alignement de la cible V2 sur les instances séparées, Seller natif et identifiant dédié ; précision de l’isolation des médias, des frontières de déploiement et de Connect. Conservation des hypothèses antérieures pour mémoire, sans nouveau chiffrage ni validation. | 1 ; 4.1.6 ; 5 ; 14.5–14.6 |
+| v14 | 04/12/2026 | 30/11/2026 — Conservation de la méthode de validation intermédiaire A3-04/SEC-01 : choix motivé entre laboratoire jetable et tests ciblés sur l’infrastructure réelle locale, comptes et paniers de test, gestion locale des identifiants, Playwright exécuté par Codex, séparations des scénarios sûrs/sensibles, preuves obtenues, limites et règles de réutilisation. Aucun nouveau commit ni changement de version n’est affirmé. | `15.16.1–15.16.7` ; table des matières |
 | v13 | 21/11/2026 | 20/11/2026 — Complément pédagogique sur le verrouillage 6.4 : métaphore de la caisse, distinction entre fermeture du navigateur/PC client et fermeture des nouveaux paiements invités, schéma du traitement serveur indépendant du navigateur, cas attendus après verrouillage et rôle futur de PAY-03 / Resend. Distinction entre comportements attendus et preuves acquises. | `16.21.3` |
 | v13 | 21/11/2026 | 20/11/2026 — Reprise réussie après veille prolongée, corrections du message d’attente de livraison et du récapitulatif Checkout en lecture seule validées dans les deux parcours. Actualisation de l’avancement A2-OPERATIONNEL-01 jusqu’à 6.3, de la situation des fonctionnalités PAY et du plan 6.4 approuvé mais non exécuté ; distinction entre clôture locale, clôture globale A2 et ouverture publique. | `15.14.12` ; `16.13` ; `16.19.4` ; `16.20.3–16.20.4` ; `16.21` ; table des matières |
 | v13 | 21/11/2026 | 20/11/2026 — Autorisation explicite sur Express avec les trois fichiers Compose reconnus : correction A2-LOCAL-RESTART-CORRECTION-01, tests ciblés réussis et validation locale de l’activation, du diagnostic et de la synchronisation Stripe, puis du cycle arrêt/redémarrage sans recréation ni nouvelle synchronisation. Procédure quotidienne et limites documentées ; cause historique de la divergence Stripe inconnue. | `16.18.5` ; `16.20` ; renvois ciblés `16.7`, `16.18`, `16.19` ; table des matières |
@@ -87,17 +103,17 @@
 > Document technique de référence pour l’infrastructure e-commerce basée sur Medusa et son storefront.
 > Le `README.md` principal reste centré sur l’utilisation quotidienne, le démarrage, l’arrêt, le développement, les tests et la maintenance courante.
 >
-> **Version documentaire : v13 — publication du 21/11/2026.**
+> **Version documentaire : v14 — publication du 04/12/2026.**
 > **Dernière mise à jour des tarifs et choix de stockage médias : septembre 2026.**
 > Les tarifs externes doivent être revérifiés avant tout devis client.
 >
-> **Schémas :** les images utilisées dans ce document sont stockées dans `./images/architecture/`.
+> **Schémas :** les images utilisées dans ce document sont stockées dans `./images/architecture/` et `./images/conception/`.
 
 ---
 
 ## 1. Rôle des composants
 
-![Vue d’ensemble de Medusa et objectif du projet](./images/architecture/01-medusa-overview.png)
+<img src="./images/architecture/01-medusa-overview.png" alt="Vue d’ensemble de Medusa et objectif du projet" style="max-width: 66.67%; height: auto;">
 
 | Élément | Son rôle concret |
 | --- | --- |
@@ -115,7 +131,7 @@
 | **Domaine** | `maboutique.fr`, l’adresse publique du site. Un sous-domaine comme `api.maboutique.fr` peut également être utilisé. |
 | **Stripe / prestataire de paiement** | Traite réellement l’argent : carte bancaire et remboursements. Medusa lui transmet les opérations de paiement. |
 | **CDN** | Distribue les fichiers depuis des serveurs proches des visiteurs afin d’accélérer le chargement et d’absorber plus facilement le trafic. |
-| **Admin Medusa** | Interface de gestion utilisée par le commerçant pour administrer les produits, commandes, clients, stocks, promotions et retours. |
+| **Admin Medusa** | Interface native d’administration globale (produits, commandes, clients, stocks, promotions et retours) ; à distinguer de l’espace Seller MVDW, destiné au commerçant avec droits limités côté serveur. |
 | **Gestion du consentement** | Affiche et applique le choix du visiteur concernant les cookies et services nécessitant un consentement. Option retenue : **Klaro**, sans licence supplémentaire. |
 
 ---
@@ -507,6 +523,8 @@ upload
 sans suppression destructive des médias legacy.
 
 
+**Préparation V2 (01/12/2026) :** registre `managed_media` local par boutique ; proposition Sol de rattachement naturel dès l’import, même avant association au produit, sans identifiant d’entreprise redondant sur chaque fichier. Les permissions effectives du service R2 doivent isoler les opérations de chaque boutique ; un préfixe seul ne constitue pas une autorisation. Aucun changement de bucket, de provider ou de politique F-19 n’est décidé maintenant.
+
 ### 4.1.7 Caractéristiques et coûts R2
 
 - compatible avec l’API Amazon S3 ;
@@ -567,6 +585,8 @@ Client ─────────────┤
 ---
 
 ## 5. Configuration production retenue pour l’étude
+
+Les configurations et budgets ci-dessous concernent l’étude historique mono-boutique. Ils ne constituent pas une estimation V2 multiboutique ; étude détaillée initialement différée le 01/12/2026, puis comparaison illustrative réalisée le 02/12/2026 (voir 14.7).
 
 ### 5.1 Niveau 1 — Infrastructure Medusa « lancement sérieux » en mode shared
 
@@ -851,6 +871,28 @@ Cette séparation participe à la portabilité commerciale et technique du socle
 
 ### 14.5 Évolution multi-vendeur
 
+**Cible validée le 01/12/2026 :** deux ou trois boutiques indépendantes, code source commun, instances Express/Medusa séparées, base PostgreSQL et rôle SQL distincts par boutique. Infrastructure physique éventuellement mutualisée, sans prétendre isoler les pannes de l’hôte. Customers, catalogues, stocks, paniers, commandes et paiements indépendants ; une page commune unique dès le deuxième vendeur, puis storefront spécifique. Secrets, accès SQL, R2 et sessions effectivement isolés. Sous-domaines et détails de déploiement restent ouverts. Stripe Connect Direct Charges envisagé en V2 avec commission facultative par contrat ; compatibilité non démontrée, décisions financières avant V2-07 mais non bloquantes pour V2-03/V2-04. Aucun changement anticipé du checkout V1. Se reporter aux deux feuilles de route.
+
+### 14.5.1 Schémas de référence
+
+<img src="./images/architecture/architecture-a-monobase.png" alt="Architecture A — base commune" style="max-width: 66.67%; height: auto;">
+
+**Architecture A** : une instance Express commune, une instance Medusa commune, une base PostgreSQL commune. Ce modèle reste conservé pour mémoire et comme piste conditionnelle, mais il n’est plus la référence documentaire.
+
+<img src="./images/architecture/architecture-b-multiboutique.png" alt="Architecture B — boutiques indépendantes" style="max-width: 66.67%; height: auto;">
+
+**Architecture B** : même code source MVDW, mais un déploiement distinct par boutique : Express 1 + Medusa 1 + Base 1, puis Express 2 + Medusa 2 + Base 2.
+
+<img src="./images/architecture/postgresql-mutualise-deux-bases.png" alt="Un serveur PostgreSQL managé peut héberger deux bases distinctes" style="max-width: 66.67%; height: auto;">
+
+Cette mutualisation signifie qu’**un seul service PostgreSQL managé** peut héberger **plusieurs bases logiques** et **plusieurs rôles SQL** si l’offre le permet. Elle ne change pas le fait que, dans la cible B, chaque boutique garde **sa propre base**.
+
+<img src="./images/architecture/page-commune-v2-boutiques-independantes.png" alt="V2 — page commune et boutiques indépendantes" style="max-width: 66.67%; height: auto;">
+
+**B+** n’est pas la cible active, mais reste une variante future possible : même séparation boutique/base que B, avec un Express mutualisé. Cette piste n’est ni validée ni rejetée ; elle doit simplement rester traçable.
+
+**Historique :** les hypothèses Vendor, liens individuels et paiements multi-parties ci-dessous correspondent à l’ancienne piste de marketplace commune ; conservées pour mémoire, elles ne sont plus des exigences de la cible séparée.
+
 La **première version opérationnelle reste mono-marchand**, mais le socle ne doit pas être conçu comme si cette contrainte était définitive.
 
 L’objectif futur est de pouvoir proposer une option limitée à **2 ou 3 vendeurs identifiés et contrôlés**, avant toute éventuelle logique de marketplace ouverte.
@@ -863,7 +905,7 @@ L’objectif futur est de pouvoir proposer une option limitée à **2 ou 3 vende
 - possibilité de faire évoluer la livraison et l’attribution des commandes par vendeur ;
 - possibilité future d’un mécanisme de reversement ou de paiement multi-parties.
 
-À **ne pas construire maintenant sans besoin explicite** :
+À **ne pas construire maintenant sans besoin explicite** (liste historique concernant une marketplace générique, à distinguer du périmètre Seller V1 déjà demandé en B) :
 
 - onboarding public de vendeurs ;
 - portail vendeur complet ;
@@ -883,20 +925,59 @@ capacité Vendor future
 
 ### 14.6 Conséquence pour F-07 à F-13
 
+**Actualisation du 01/12/2026 :** Seller MVDW natif en phase B, pages existantes préservées comme base/repli sans réexposer les routes legacy. Compte Administrateur magasin précréé par l’Administrateur technique, identifiant dédié et mot de passe sur `/seller`, entreprise stable distincte du gestionnaire, session distincte du Customer et droits contrôlés côté serveur. Aucun privilège Admin dans le navigateur. Une entreprise exploitante par boutique, avec un identifiant stable distinct de celui du gestionnaire. L’appartenance des ressources au périmètre de la boutique découle de sa base dédiée : la proposition de Sol est de ne pas ajouter de `company_id` redondant sur chaque produit, variante, stock ou média. Les liens natifs Medusa, le périmètre des fiches gérables et les autorisations serveur restent à respecter. Les tags personnels inutilisés restent liés au profil d’entreprise ; les médias sont rattachés à la boutique dès leur import via le registre local `managed_media`, avec droits effectifs sur R2. Les imports locaux relèvent du contexte serveur de la boutique ; session, contenu, confirmation et reprise restent contrôlés. Les commandes et références historiques restent indépendantes du gestionnaire courant ; en V2 le compte Stripe historique doit être conservé. Ce modèle simplifié était une proposition de Sol, conservée pour mémoire. Arbitrage du 03/12/2026 : conserver un lien explicite Produit–Entreprise au niveau du parent (Module Link privilégié, à qualifier en B-02/B-03), sans dupliquer systématiquement company_id sur les variantes et stocks ; relations natives et autorisations restent nécessaires. La liste historique suivante est à lire avec cette actualisation : Medusa Admin demeure l’outil d’administration globale, non l’espace de travail imposé à l’Administrateur magasin.
+
 Pour la migration actuelle :
 
 - l’ancien système public « devenir vendeur » n’est pas conservé tel quel ;
-- Medusa Admin reste l’outil d’administration de référence du mode mono-marchand ;
+- historiquement, Medusa Admin était l’outil d’administration de référence du mode mono-marchand ; il reste l’outil global, tandis que l’**Administrateur magasin travaille depuis les formulaires et pages Seller MVDW**. Autrement dit, **le commerçant ne passe pas par `localhost:9000` pour ses tâches courantes** ; Medusa est invoqué côté serveur ;
 - la création, modification, suppression, publication et classification des produits doivent passer par les capacités Medusa ;
-- les choix de modèle produit et de taxonomie ne doivent pas rendre impossible l’ajout futur d’un lien vers un vendeur.
+- les choix de modèle produit et de taxonomie préservent le lien Produit–Entreprise au niveau du produit parent et les relations natives vers les variantes et le stock.
+- les **remises commerciales** visibles sur les fiches produits restent un attribut du catalogue ; elles ne doivent pas être confondues avec une **commission contractuelle** future relevant d’un paramétrage technique/contractuel distinct ;
+- la recherche et la sélection d’une fiche par **SKU** doivent être centralisées dans le code afin de pouvoir évoluer plus tard vers un SKU interne préfixé, une référence fournisseur distincte, ou une autre convention sans réécrire tout le storefront.
+
+**Piste à mémoriser :** si une future version de Medusa facilite fortement certains scénarios aujourd’hui discutés (multi-base, B+, séparation d’authentification, permissions plus fines), cette évolution devra être réexaminée. Il faut conserver cette note pour ne pas oublier de recontrôler la situation lors d’une future montée de version.
 
 ---
+
+### 14.7 Déploiements multiboutiques et authentification — conception du 03/12/2026
+
+#### Responsabilités d’exploitation et accès du personnel
+
+L’Administrateur technique représente MVDW : il prépare chaque boutique, exploite l’infrastructure, administre les accès et utilise Medusa Admin. Il remet à l’entrepreneur l’identifiant du compte précréé et son code temporaire ; après vérification d’identité, il assiste également la récupération. L’Administrateur magasin utilise `/seller` pour gérer le commerce. Le futur espace Service Client, envisagé en C sous `/service-client`, est réservé à la consultation. Le Socle décrit les permissions et la distinction entre remise et commission.
+
+Architecture B confirmée : pour deux boutiques, deux services Express et deux services Medusa (mode shared serveur/worker envisagé), deux bases et rôles SQL séparés ; un serveur PostgreSQL managé mutualisé possible ou deux serveurs distincts. Un processus est un programme en exécution, un conteneur son environnement isolé, un service hébergé l’unité d’exploitation/facturation ; aucun de ces nombres ne fixe celui des machines physiques ou virtuelles. Une base est un ensemble logique de données, pas un serveur. B+ mutualiserait Express seulement ; A partage aussi Medusa et base ; A+ garde deux bases mais un Medusa commun, non démontré. Voir registre du Socle pour les raisons et alternatives. Les configurations historiques Static Site concernaient une étude antérieure : le storefront Express dynamique exige un service web ; seule une page commune purement statique pourrait utiliser Static Site. Aucun choix d’hébergement définitif ajouté.
+
+<img src="./images/conception/deploiement.png" alt="Déploiement du même SHA" style="max-width: 66.67%; height: auto;">
+
+**Scénario illustratif du rapport -08 du 02/12/2026**, repris sans actualisation externe : Express 7 $/mois, Medusa 25 $, PostgreSQL compute 40 $ (1 CPU/2 Go). Il s’agit du calcul, pas d’un devis ni d’une mesure de charge.
+
+| Architecture | 2 boutiques | 3 boutiques |
+|---|---:|---:|
+| A | 72 $ | 72 $ |
+| A+ (théorique, non démontrée) | 72 $ | 72 $ |
+| B+ | 97 $ | 122 $ |
+| B, serveur PG mutualisé | 104 $ | 136 $ |
+| B, serveurs PG distincts | 144 $ | 216 $ |
+
+Stockage PostgreSQL distinct du compute : disque, sauvegardes et capacité réellement nécessaires à chiffrer avant devis ; exclut aussi Redis, worker séparé, page commune, workspace, trafic, médias, domaines, taxes, haute disponibilité, Stripe et temps MVDW. R2 0,015 $/Go/mois dans l’étude, opérations et quotas distincts. Les coûts ne sont pas actualisés. Si Express mutualisé passe de 7 à 25 $, B+ coûte 115 $ pour deux boutiques et 140 $ pour trois, contre 104/136 $ pour B. Une économie théorique ne justifie donc pas un développement disproportionné. Privilégier PaaS managé, sans administration système permanente ; dimensionner selon trafic, catalogue, mémoire et budget réels. Redis éventuel pour événements, verrous, cache et tâches ; pas nécessaire aux sessions du personnel. Une séparation par préfixe Redis ou R2 seule ne constitue pas une autorisation.
+
+Déployer le même commit sur boutique pilote puis autres boutiques ; préserver configurations et secrets locaux, vérifier migrations de chaque base seulement si changement de schéma. Automatiser autant que possible monitoring, journaux, TLS, alertes et sauvegardes ; ne pas créer une plateforme d’automatisation avant besoin. PITR restaure une instance à un instant ; restauration d’une seule boutique depuis une copie, rapprochement médias et paiements à concevoir/valider en D/V2-09. Départ d’un commerçant : export autorisé, révocation, suppression de ses données selon règles de conservation et historique financier, sans toucher un Customer de l’autre boutique. Pas de promesse de haute disponibilité si serveur partagé.
+
+<img src="./images/conception/page-independante.png" alt="Entrée commune indépendante" style="max-width: 66.67%; height: auto;">
+
+**B-01, fonctionnement à réaliser (non opérationnel à ce jour) :** Medusa Auth avec provider réservé `staff-password`, session opaque PostgreSQL, compte nominatif et rôle serveur. Express transmet la preuve, Medusa décide ; cookies distincts, HTTPS/Secure en production, HttpOnly, SameSite=Lax, pas de Domain partagé, protections CSRF, anti-abus, secrets hors journaux et dépôt. Code unique 30 min, inactivité 60 min, durée absolue 12 h. Sessions révocables et persistantes après redémarrage si base disponible, mais aucune preuve de ce comportement à ce stade. Ne pas transmettre tous les cookies à Medusa ; conserver les Set-Cookie Customer et invité. Fermer les routes génériques du provider personnel et les alias HTML privés, sans casser les routes publiques. Pas de Redis imposé ; détails et cycle de vie dans le Socle. En B+, un routage de confiance vers le backend de la boutique serait indispensable, jamais un choix libre d’entreprise par le navigateur. En V2, secrets, rôles SQL, accès R2 et cookies isolés réellement ; une URL différente ne suffit pas à prouver l’isolation.
+
+<img src="./images/conception/session.png" alt="Session PostgreSQL et contrôles" style="max-width: 66.67%; height: auto;">
+
+Les protections F-19 déjà validées restent acquises ; l’import Seller et la suppression du produit entier sont des extensions à réaliser, pas des résultats acquis. Le registre local porte le périmètre des médias dès import ; vérifier les références avant suppression et les droits R2 en V2. Références : Socle, rapports -08/-09/-12/-13 archivés et feuille V2. Aucun test, déploiement, service ou configuration modifié dans cette édition.
+
 
 ## 15. Architecture locale Docker / Docker Compose
 
 Cette section conserve les explications détaillées qui ne doivent pas encombrer le README mais restent utiles pour comprendre le fonctionnement du projet.
 
-![Architecture locale du projet](./images/architecture/02-local-architecture.png)
+<img src="./images/architecture/02-local-architecture.png" alt="Architecture locale du projet" style="max-width: 66.67%; height: auto;">
 
 ### 15.1 Docker Desktop, Docker Engine, Docker CLI et Docker Compose
 
@@ -927,7 +1008,7 @@ Une image est l’environnement préparé.
 
 Un conteneur est une instance réellement exécutée à partir d’une image.
 
-![Du Dockerfile au conteneur](./images/architecture/03-docker-build-flow.png)
+<img src="./images/architecture/03-docker-build-flow.png" alt="Du Dockerfile au conteneur" style="max-width: 66.67%; height: auto;">
 
 Le `Dockerfile` est la recette utilisée par Docker Engine pour construire une image lorsqu’un service possède `build:`.
 
@@ -1523,7 +1604,7 @@ Autrement dit, nous avions bien un **atelier d’essai PostgreSQL**, mais pas en
 
 Le schéma ci-dessous résume ce problème et la solution retenue.
 
-![Pourquoi une image Linux évite le transfert de milliers de fichiers Windows](./images/architecture/15-14-8-image-linux-reutilisable.png)
+<img src="./images/architecture/15-14-8-image-linux-reutilisable.png" alt="Pourquoi une image Linux évite le transfert de milliers de fichiers Windows" style="max-width: 66.67%; height: auto;">
 
 À retenir :
 
@@ -1783,7 +1864,7 @@ Cette distinction, explicitement confirmée le 18/11/2026, évite de confondre u
 
 #### 15.15.1 Le laboratoire A2
 
-![Laboratoire A2 : image Linux réutilisable, MedusaJS et PostgreSQL jetables](./images/architecture/15-15-1-laboratoire-a2.png)
+<img src="./images/architecture/15-15-1-laboratoire-a2.png" alt="Laboratoire A2 : image Linux réutilisable, MedusaJS et PostgreSQL jetables" style="max-width: 66.67%; height: auto;">
 
 Le **laboratoire A2** est l'environnement expérimental construit pour réaliser des tests sans mettre en danger l'infrastructure principale. Il s'appuie sur une image Linux réutilisable préparée à partir des ressources déjà disponibles sur le PC (voir § 15.14.8).
 
@@ -1797,7 +1878,7 @@ C'est cet environnement que nous appelons **le laboratoire A2**. Les premières 
 
 #### 15.15.2 L'infrastructure réelle locale
 
-![Infrastructure réelle locale : storefront Express, MedusaJS principal, PostgreSQL persistant et relais Stripe CLI](./images/architecture/15-15-2-infrastructure-reelle-locale.png)
+<img src="./images/architecture/15-15-2-infrastructure-reelle-locale.png" alt="Infrastructure réelle locale : storefront Express, MedusaJS principal, PostgreSQL persistant et relais Stripe CLI" style="max-width: 66.67%; height: auto;">
 
 C'est notre véritable projet fonctionnant sur le PC de développement : le navigateur accède au storefront, Express (`server-dev`) dialogue avec le backend MedusaJS principal, et celui-ci utilise la base PostgreSQL principale `medusa`. Le volume persistant conserve les données indépendamment des recréations ordinaires des conteneurs, tant qu'il n'est pas supprimé. Stripe CLI relaie les webhooks de Stripe en mode test vers Medusa (voir § 16.7).
 
@@ -1824,11 +1905,121 @@ Les scripts et surcharges Compose spécifiques à A2 renforcent les protections 
 
 **Bilan du 18/11/2026 :** le parcours normal d'achat invité a été validé sur l'infrastructure réelle locale avec la commande nº 44, et Stripe en mode test. C'est une validation sur l'application véritable, complémentaire des essais isolés, mais qui ne remplace ni les scénarios d'incident restants ni les validations de production. Le bilan détaillé figure au § 16.19.
 
+### 15.16 Validations A3-04 / SEC-01 : méthode intermédiaire sur l’infrastructure réelle locale
+
+**Décisions et résultats du 30/11/2026.** Cette section documente une méthode de test **réutilisable sous conditions**, mise en œuvre pour vérifier l’appartenance des paniers, des checkouts et des commandes à leur propriétaire. Elle complète les § 15.14 et 15.15 sans en modifier les choix. À cette date, les contrôles **SEC-01** décrits ci-dessous sont validés dans leur périmètre ; **la clôture globale d’A3-04 reste à examiner selon la feuille de route et à approuver par l’utilisateur**.
+
+#### 15.16.1 Pourquoi ne pas utiliser systématiquement le laboratoire A2 ?
+
+Trois choses sont distinctes :
+
+| Moyen | Données et fonctionnement | À quoi sert-il ? |
+| --- | --- | --- |
+| **Simulation / test unitaire** | Dépendances ou réponses fictives, sans opération sur les véritables services métier. | Vérifier une règle ou une garde, notamment lorsqu’une erreur pourrait déclencher une opération sensible. |
+| **Méthode intermédiaire A3-04 : essais ciblés sur l’infrastructure réelle locale** | Vrais services Express et Medusa, base `medusa` principale et **données persistantes**, mais **ressources de test expressément autorisées** et scénarios strictement limités. | Vérifier les véritables refus/permissions HTTP sans reconstruire un laboratoire pour chaque scénario. |
+| **Laboratoire A2 jetable (§ 15.14.8)** | Medusa et PostgreSQL temporaires, données fictives, nettoyage contrôlé ; image Linux réutilisable. | Expérimenter des opérations à effets de bord importants, notamment financières, destructives ou nécessitant une isolation forte. |
+
+**Le choix intermédiaire n’est pas un quatrième environnement.** Il s’agit d’une **méthode de validation sur l’infrastructure réelle locale déjà décrite au § 15.15.2**, et non d’un bac à sable indépendant ou de la production. Une requête qui réussirait à contourner une protection peut **modifier durablement** les paniers de test présents dans PostgreSQL ; aucune annulation ou suppression automatique n’est présumée. C’est pourquoi les comptes, les données et le type d’opération doivent être approuvés **avant** l’exécution.
+
+**Décision de cette campagne :** ne pas créer un nouveau laboratoire pour les lectures et les modifications de **paniers de test** autorisées, ni de nouvelle commande pour les contrôles de lecture. En revanche, ne pas lancer de véritables opérations sensibles de checkout/paiement/finalisation sous prétexte qu’elles *devraient* être refusées : si la protection régressait, le test pourrait déclencher un effet réel. Employer des simulations ciblées pour ces gardes. Le laboratoire reste disponible lorsque le risque identifié le justifie ; aucune règle générale n’impose ou n’interdit son usage pour les projets futurs.
+
+#### 15.16.2 Comptes, ressources et secrets de test
+
+La campagne a réutilisé deux comptes distincts de **test**, déjà disponibles sur la boutique locale :
+
+- **Customer A = User2** ; panier de test contenant un article au moment de la validation.
+- **Customer B = User3** ; panier de test distinct, approvisionné avec un article avant la reprise du scénario.
+- **Invité** ; contexte HTTP autonome, sans emprunter la connexion Customer A ou B.
+- **Commande existante nº 42 de User2** ; appartenance confirmée à l’identité Customer renvoyée par l’API avant les lectures d’accès. Les commandes historiques n’ont pas été modifiées et la nº 40 remboursée n’a pas été utilisée.
+
+Les deux Customers ont été reconnectés manuellement avec les identifiants du même fichier local utilisé pour les essais automatisés. Les sessions ouvertes dans Chrome et Firefox **ne deviennent pas** les sessions de Playwright : chaque acteur du test emploie son propre contexte HTTP et s’authentifie indépendamment. Deux sessions sur un même compte ne sont pas, par elles-mêmes, une erreur ; il faut distinguer **l’identité connectée**, **le panier courant retrouvé côté serveur** et **les données réellement présentes**.
+
+**Fichier de secrets dédié aux tests :** `.env.local`, à la racine du dépôt local. Dans ce projet, `.gitignore` contient déjà `.env.local` et `.env.*.local`. La présence d’une règle d’exclusion **ne prouve pas** qu’un fichier existait auparavant ; elle évite de suivre ce nom dans Git, mais ne constitue pas un chiffrement ou une protection complète contre toute divulgation. Ne jamais copier ce fichier dans le dépôt, une issue GitHub, une conversation, un rapport Codex, une capture ou un journal. Utiliser uniquement des mots de passe de comptes de test, distincts des comptes personnels/de production.
+
+**Noms des variables attendues, sans leurs valeurs :**
+
+```dotenv
+SEC01_EMAIL_A=
+SEC01_PASSWORD_A=
+SEC01_EMAIL_B=
+SEC01_PASSWORD_B=
+```
+
+Les programmes de test doivent **charger explicitement** les variables dans leur processus : Playwright ne charge pas automatiquement tous les fichiers `.env.local`. Avec **Node 22** sur ce projet, un chargement adapté peut employer `node --env-file=.env.local` pour transmettre les variables **au processus** sans recopier leurs valeurs sur la ligne de commande ; il faut conserver le mécanisme effectivement utilisé par le lanceur local. Les tests ne doivent révéler ni identifiants, ni cookies, ni jetons, ni corps de réponse contenant des données privées. Les identifiants techniques des paniers et commandes sont récupérés en mémoire après connexion, sans les fixer ou les divulguer dans la documentation.
+
+**À reproduire dans un autre projet :** choisir le fichier local et le mécanisme de chargement réellement supportés par son outillage ; vérifier les règles d’exclusion Git avant d’y saisir des secrets ; ne pas supposer que `.env.local` est automatiquement chargé. L’autorisation d’utiliser des comptes de test est **propre à leur projet et à leur périmètre**, et ne vaut jamais permission d’utiliser des comptes de vrais clients.
+
+#### 15.16.3 Séparation des scénarios selon leur risque
+
+**Constat initial (#162–#163) :** des tests d’intégration préexistants mélangeaient des **GET** de lecture avec des **PATCH/POST** pouvant créer ou modifier des paniers, choisir des modes de livraison, démarrer Stripe Checkout ou terminer une commande. Les lancer en bloc sur la base locale principale aurait été risqué : une assertion de refus ne garantit pas que le serveur refusera réellement la requête. Même un GET de statut Stripe pouvait avoir un effet sur les métadonnées du panier courant.
+
+Pour SEC-01, Codex a donc séparé les scénarios :
+
+| Catégorie | Méthode retenue | Autorisation / limite |
+| --- | --- | --- |
+| **Lectures Express de paniers et checkout** | Six requêtes HTTP exécutées manuellement puis consignées ; assertions conservées pour une future non-régression. | Ne pas les répéter sans fait nouveau. |
+| **Mutations croisées de lignes de panier Express** | Playwright ciblé, comparaison des paniers **avant et après** chaque refus ; acteurs A/B distincts. | Uniquement les paniers de test A/B expressément autorisés à être modifiés si la protection échoue. Un simple `404` ne suffit pas à prouver l’intégrité des données. |
+| **Lectures REST Medusa directes** | Scénario Playwright indépendant : propriétaire A admis, B et invité refusés ; accès réel à Medusa. | Lectures sûres, sans mutation ni nouveau panier. |
+| **Accès aux Orders existantes** | Scénario Playwright indépendant : commande nº 42, contrôle positif du propriétaire et refus de B/invité via Express **et** Medusa ; examen des réponses de refus. | Lecture seule, aucune commande créée, modifiée, annulée ou remboursée. |
+| **Gardes de checkout et finalisation sensibles** | Trois tests unitaires avec dépendances simulées. | Aucun POST réel vers shipping, Stripe Checkout ou complete. Ces simulations ne prouvent **pas** une exécution réelle de ces POST. |
+| **Preuve signée des paniers invités** | Conserver les protections et assertions déjà présentes dans les tests existants. | Elles n’ont pas été réexécutées lors de cette campagne ; ne pas transformer leur présence en nouvelle preuve d’exécution. |
+
+Les fichiers SEC-01 concernés sont `tests/phase-a-customer-ownership.integration.test.js` (séparation des lectures/mutations et opérations sensibles historiques mises sous activation explicite), `tests/sec01-existing-customers.spec.js` (scénarios Playwright indépendants) et `tests/sec01-checkout-ownership.unit.test.js` (gardes simulées). **Aucun code métier, aucune protection ni aucun élément de design/UX n’a été modifié dans ce travail.** Les tests d’intégration plus larges tels que `cart-access.integration.test.js` et `stale-customer-cart.integration.test.js` n’ont pas été lancés en bloc : ils créent ou modifient des ressources réelles.
+
+#### 15.16.4 Répartition entre Codex, Playwright et validation humaine
+
+**Répartition effectivement retenue pour A3-04 :**
+
+1. **L’utilisateur** définit le périmètre et autorise explicitement la manipulation éventuelle des seuls paniers de test ; il confirme les comptes, renseigne `.env.local` **sur son PC** et réalise les observations simples dans les navigateurs habituels. Il conserve les tests visuels, longs, coûteux ou risqués sous sa responsabilité.
+2. **Codex** vérifie que le scénario sélectionné est sûr et que ses prérequis sont satisfaits ; il peut lancer lui-même **Playwright en mode headless** (*sans fenêtre visible*), avec des connexions indépendantes A, B et invité, si son environnement accède à l’application locale. Il n’a pas besoin de connaître les mots de passe : le processus Node charge les variables locales, sans les afficher.
+3. **ChatGPT** examine les rapports, distingue une preuve obtenue d’un test ignoré ou non exécuté, préserve les décisions acquises et demande un arbitrage humain lorsqu’une opération dépasse le périmètre autorisé.
+4. **Si Codex ne peut pas accéder au site** (par exemple `ERR_NETWORK_ACCESS_DENIED`) : ne pas contourner les permissions, modifier l’application ni relancer à l’identique ; fournir la commande exacte pour une exécution locale par l’utilisateur dans VS Code.
+5. **Si un scénario échoue sur un prérequis** : ne pas conclure à une régression de sécurité et ne pas le compter comme réussi. Faire établir le prérequis manquant, puis reprendre seulement ce scénario lorsqu’un fait nouveau justifie sa reprise.
+
+**Sélection ciblée :** utiliser `tests/sec01-existing-customers.spec.js` avec l’option Playwright `--grep` sur le **nom exact du scénario** concerné. N’exécuter ni toute la suite Playwright, ni l’intégration complète, ni les scénarios financiers pour une simple validation de droits. Un lancement qui sélectionne **zéro test** n’est pas un succès. Les tests gardent la possibilité de non-régression ultérieure, mais une validation déjà obtenue ne doit pas être rejouée automatiquement.
+
+#### 15.16.5 Résultats acquis au 30/11/2026 et portée exacte
+
+| Preuve / référence du Pont | Résultat effectif |
+| --- | --- |
+| **Six GET Express — contrôles manuels** | **PASS :** A → panier A `200` ; B → panier A `404` ; invité → panier A `404` ; A → panier B `404` ; A → checkout A `200` ; B → checkout A `404`. |
+| **#164 — Checkout simulé** | **3 tests unitaires PASS**, sans appel sensible aux services principaux. Les scénarios réels n’étaient alors pas encore exécutés. |
+| **#165 — Premier lancement mutations croisées** | **Prérequis absent / non validé :** le panier courant de A n’a pas été retrouvé. L’accès à l’application et le chargement des variables étaient fonctionnels ; aucune mutation croisée n’a été exécutée à cette étape. |
+| **#166 — Reprise mutations croisées** | **PASS :** deux tentatives A↔B refusées, paniers restés inchangés. Le mapping des variables A/B était correct ; la cause de l’absence antérieure du panier courant A reste indéterminée. |
+| **#168 — Lectures REST Medusa directes** | **PASS :** scénario isolé exécuté en Playwright headless, accès propriétaire A autorisé, B et invité refusés. Aucun paiement, commande ou mutation Medusa. |
+| **#169 — Commande existante nº 42** | **PASS :** appartenance réelle à A confirmée, puis A autorisé, B et invité refusés **sur Express et Medusa directs** ; réponses de refus vérifiées sans divulgation de données de commande. Scénario Playwright ciblé exécuté avec succès. |
+
+**Conclusion technique de SEC-01 :** les droits examinés sont validés **dans les conditions et le périmètre décrits**, sans nouveau paiement ni nouvelle commande. **Cela ne valide pas** tous les POST sensibles contre les véritables services, toute la suite Playwright, une boutique en production ni tous les critères de clôture d’A3-04. Les autres étapes et protections restent régies par la feuille de route ; le retrait de Firebase demeure à son jalon prévu, sans anticipation.
+
+#### 15.16.6 Difficultés observées et traitement approprié
+
+- **Panier « absent » lors du premier essai (#165) :** un panier A était visible dans le navigateur manuel, mais le test ne retrouvait pas le panier courant dans sa session autonome. Après confirmation des identités et mise à disposition de deux paniers de test non vides, le scénario #166 a réussi. **L’ancien écart n’a pas de cause démontrée** ; ne pas inventer une inversion A/B ni rouvrir le diagnostic sans élément nouveau.
+- **Commande « manquante » présumée :** la capture de Medusa Admin a montré plusieurs commandes historiques de User2. La nº 42, confirmée par l’API, a été réutilisée. **Ne pas créer une transaction uniquement pour obtenir une donnée de test si une ressource autorisée existe déjà.**
+- **Sélection Playwright (#168) :** une première commande n’a sélectionné aucun test. Seul l’essai suivant, ayant effectivement exécuté le scénario, est compté comme PASS.
+- **Continuité du Pont (#167–#168) :** le prompt `Continue` seul n’a pas transmis à Codex le contexte de la mission dans cet échange ; Codex a demandé quelle mission poursuivre. Après ce fait concret, un prompt de reprise **court et contextualisé** a permis de continuer. Ce cas ne supprime pas la règle normale `Continue` lorsque Codex conserve son contexte ; il justifie de rétablir les faits déjà acquis uniquement lorsqu’une perte de contexte est constatée.
+- **Validation vs préparation :** présence de tests, prérequis détectés, démarrage de Playwright, résultat `skipped`, test non sélectionné et test `PASS` sont des états distincts ; les rapporter sans les confondre. Ne pas répéter des contrôles concluants pour remplir un rapport.
+
+#### 15.16.7 Méthode à réutiliser sur les prochains projets
+
+**À proposer au cas par cas, sans autorisation générale implicite :**
+
+1. **Définir l’objectif et l'effet possible en cas de régression.** Identifier les lectures sûres, les mutations réversibles sur ressources fictives, les écritures persistantes et les opérations financières ou destructives. Choisir simulation, essais locaux ciblés ou laboratoire isolé **en fonction de ce risque concret**, non par habitude.
+2. **Réutiliser l’existant connu.** Vérifier les comptes de test, paniers et commandes déjà disponibles ; ne pas fabriquer de nouvelles ressources ni un nouveau laboratoire si aucune preuve ne le justifie. Ne pas refaire les validations déjà obtenues.
+3. **Faire approuver le périmètre de mutation.** Sur l’infrastructure réelle locale, n’agir que sur les ressources de test explicitement autorisées ; en cas de test de permission, considérer qu’une protection pourrait échouer et que l’opération pourrait réellement aboutir.
+4. **Protéger et compartimenter les accès.** Comptes de test dédiés, mots de passe non réutilisés, variables chargées localement depuis un fichier ignoré par Git, sessions indépendantes, aucune valeur sensible dans les prompts, issues, rapports, logs ou commits. Vérifier la configuration Git de chaque nouveau dépôt, sans supposer la règle existante ailleurs.
+5. **Découper en scénarios courts sélectionnables.** Distinguer vérifications positives du propriétaire, refus de tiers et contrôles d’intégrité avant/après ; conserver des simulations pour les routes sensibles. `Skipped`, `0 test` ou prérequis manquant ≠ validation.
+6. **Confier à Codex les tests automatisés rapides et sûrs lorsque l'accès est établi ;** conserver les tests visuels, longs, coûteux et non isolés à l’utilisateur, conformément aux autorisations du projet. Si l’environnement bloque, stopper et fournir la commande locale plutôt que contourner.
+7. **Archiver les résultats et leurs limites.** Associer chaque preuve à son scénario et à sa portée, garder les décisions déjà prises, différencier correction du code, contournement de configuration et validation réelle. Toute extension de périmètre, nouveau risque ou action non autorisée revient à l’utilisateur.
+
+**Cette méthode est une référence de collaboration et de tests pour les futurs projets, pas un droit permanent pour Codex de manipuler des comptes, des commandes, une base principale ou une production.**
+
+**Traçabilité des décisions et des preuves :** rapports du Pont [#162](https://github.com/HALLneufmilles/chatgpt-codex-bridge/issues/162) (risques des anciens tests), [#163](https://github.com/HALLneufmilles/chatgpt-codex-bridge/issues/163) (découpage approuvé), [#164](https://github.com/HALLneufmilles/chatgpt-codex-bridge/issues/164) (implémentation et trois unitaires), [#165](https://github.com/HALLneufmilles/chatgpt-codex-bridge/issues/165) (prérequis manquant), [#166](https://github.com/HALLneufmilles/chatgpt-codex-bridge/issues/166) (mutations A/B), [#167](https://github.com/HALLneufmilles/chatgpt-codex-bridge/issues/167) (perte de contexte lors de « Continue »), [#168](https://github.com/HALLneufmilles/chatgpt-codex-bridge/issues/168) (Medusa direct) et [#169](https://github.com/HALLneufmilles/chatgpt-codex-bridge/issues/169) (Orders). Ces liens permettent d'identifier les résultats originaux sans intégrer de secrets au document.
+
 ---
 
 ## 16. Paiement Stripe, webhook et création d’Order Medusa
 
-![Flux Stripe Checkout, webhook et Order Medusa](./images/architecture/04-stripe-payment-flow.png)
+<img src="./images/architecture/04-stripe-payment-flow.png" alt="Flux Stripe Checkout, webhook et Order Medusa" style="max-width: 66.67%; height: auto;">
 
 ### 16.1 Répartition des responsabilités
 
