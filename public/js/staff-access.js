@@ -32,6 +32,29 @@ function showStaffProfile(profile) {
     }
     staffAccess.classList.toggle("hide", Boolean(profile));
     staffProfile.classList.toggle("hide", !profile);
+    sellerListing.classList.add("hide");
+    sellerCards.replaceChildren();
+    sellerDelete.style.display = "";
+    if (profile) void loadSellerCatalogue();
+}
+
+let catalogueRequest;
+async function loadSellerCatalogue() {
+    const request = catalogueRequest = Symbol();
+    try {
+        const response = await fetch("/seller/catalogue");
+        if (catalogueRequest !== request || staffProfile.classList.contains("hide")) return;
+        if (!response.ok) throw new Error("Catalogue indisponible.");
+        const products = await response.json();
+        if (catalogueRequest !== request || staffProfile.classList.contains("hide")) return;
+        products.forEach(createSellerCard);
+        sellerListing.querySelector(".no-product-image").classList.toggle("hide", products.length > 0);
+        sellerListing.classList.remove("hide");
+    } catch (error) {
+        if (catalogueRequest === request && !staffProfile.classList.contains("hide")) {
+            staffMessage.textContent = "Catalogue indisponible.";
+        }
+    }
 }
 
 function submitStaffForm(id, action, onSuccess) {

@@ -6,6 +6,7 @@ import { normalizeStaffIdentifier } from "../../../../modules/staff-password/ser
 import { STORE_STAFF_MODULE } from "../../../../modules/store-staff"
 import { StaffAccessError } from "../../../../modules/store-staff/lifecycle"
 import type StoreStaffService from "../../../../modules/store-staff/service"
+import { readCatalogue } from "../../../../modules/store-staff/catalogue"
 
 type StaffRequest = {
   identifier?: unknown
@@ -14,6 +15,8 @@ type StaffRequest = {
   token?: unknown
   source?: unknown
   currentPassword?: unknown
+  productId?: unknown
+  regionId?: unknown
 }
 
 export async function POST(req: MedusaRequest<StaffRequest>, res: MedusaResponse) {
@@ -42,6 +45,16 @@ export async function POST(req: MedusaRequest<StaffRequest>, res: MedusaResponse
         break
       case "profile":
         return res.json(await staff.profile(body.token))
+      case "catalogue": {
+        const company = await staff.catalogueCompany(body.token)
+        const { regionId, productId } = body
+        if (typeof regionId !== "string" || !/^reg_[a-z0-9]{1,80}$/i.test(regionId)
+          || (productId !== undefined && (typeof productId !== "string" || !/^prod_[a-z0-9]{1,80}$/i.test(productId)))) {
+          return res.sendStatus(400)
+        }
+        const products = await readCatalogue(req.scope, company, regionId, productId)
+        return productId ? products[0] ? res.json(products[0]) : res.sendStatus(404) : res.json(products)
+      }
       case "logout":
         await staff.logout(body.token)
         break

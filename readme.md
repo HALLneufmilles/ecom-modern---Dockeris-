@@ -1,6 +1,6 @@
 # Projet e-commerce — Storefront + Medusa + PostgreSQL
 
-**Version : v5**\
+**Version : v6**\
 **Date de publication : 06/12/2026**
 
 <a id="table-des-matieres"></a>
@@ -32,6 +32,7 @@
 - [7. PostgreSQL](#postgresql)
 - [8. Stripe Checkout en local](#stripe-local)
 - [9. Tests de non-régression](#tests)
+  - [Catalogue Seller et catalogue public](#catalogue-seller-et-catalogue-public)
 - [10. Logs et diagnostics rapides](#logs)
 - [11. `server-prod`](#server-prod)
 - [12. Commandes destructives / données](#commandes-dangereuses)
@@ -46,6 +47,7 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v6 | 06/12/2026 | Catalogue de l’Administrateur magasin B-02 validé localement, commandes transitoires et tests F-08/F-14. Renvois vers le Socle v7 et l’Infrastructure v16. | Administration de l’accès magasin, § 9 et références documentaires |
 | v5 | 06/12/2026 | Administration du personnel B-01, mise en service locale protégée, parcours et commandes de test. Renvois vers le Socle v6 et l’Infrastructure v15. | Administration de l’accès magasin ; tests ; documents du projet |
 | v4 | 04/12/2026 | Actualisation des 13 renvois vers le Socle v5 et l’Infrastructure v14 à la suite de la consolidation documentaire du 04/12/2026. Aucune modification des procédures, commandes ou règles techniques. | `Documents du projet et localisation` ; chapitres 1, 2, 3, 4, 6, 7, 8 et 14 |
 | v3 | 21/11/2026 | 20/11/2026 — Consolidation de la procédure quotidienne validée, y compris après veille prolongée ; démarrage, santé Medusa, écouteurs Stripe, débogage à distance Chrome et rôle du Pont, commandes de démarrage/pause/reprise/arrêt et règles de transmission, arrêt, diagnostic Stripe et état du verrouillage invité (Express fermé, Medusa encore autorisé). Clarification des commandes génériques et des versions documentaires. Le double verrouillage approuvé reste à réaliser. | `Utilisation quotidienne`, `Documents du projet`, chapitres 3 à 8 et 10 à 14 (renvois et avertissements ciblés) |
@@ -441,7 +443,19 @@ docker compose exec -w /medusa/apps/backend medusa ../../node_modules/.bin/medus
 node .\node_modules\playwright\cli.js test tests/customer-session-restore.spec.js tests/sec01-existing-customers.spec.js tests/f17-wishlist.spec.js
 ```
 
-Le résultat du 06/12/2026 est consigné au § 6 de la [Feuille de route](docs/Feuille%20de%20route.md#bilan-de-validation-b-01). Le fonctionnement est validé sur le site local. Les opérations de gestion du catalogue relèvent des actions suivantes.
+Le résultat du 06/12/2026 est consigné au § 6 de la [Feuille de route](docs/Feuille%20de%20route.md#bilan-de-validation-b-01). Le fonctionnement est validé sur le site local.
+
+**Catalogue de l’entreprise.** Après connexion sur [l’espace magasin local](http://127.0.0.1:5000/seller), l’Administrateur magasin retrouve les cartes des 30 produits F-14 rattachés à son entreprise. Survolez une carte pour afficher ses actions. **Ouvrir** affiche la fiche publiée. **Modifier** ouvre le formulaire prérempli du produit autorisé. **Supprimer** ouvre le dialogue du produit sélectionné, que vous pouvez fermer. Le serveur vérifie la session et le rattachement lors des accès directs au formulaire. Après déconnexion, cet accès affiche `Unauthorized`.
+
+Les commandes suivantes conservent leur emplacement et signalent leur indisponibilité par un message et un curseur d’interdiction.
+
+| Commande temporairement désactivée | Étape de réactivation |
+|---|---|
+| **Add Product** du catalogue | B-03 pour la création, la publication et le rattachement automatique |
+| **Add Product** et **Save Draft** du formulaire de modification | B-05 pour la recherche par SKU et la sauvegarde des modifications |
+| **Delete** du dialogue | B-06 pour la suppression effective, le traitement des références historiques et le cycle de vie des médias |
+
+Le parcours est validé sur le site local. L’adaptation des anciens formulaires et la traduction des libellés anglais sont des travaux différés. Les résultats figurent dans le [bilan B-02 de la Feuille de route](docs/Feuille%20de%20route.md#bilan-de-validation-b-02).
 
 <a id="identifiant-de-test"></a>
 
@@ -472,8 +486,8 @@ Les documents permanents du projet doivent être retrouvables depuis cette secti
 | `.env` | **racine locale uniquement — non commité** | secrets et variables d'environnement locales |
 | `docs/CARTOGRAPHIE_FONCTIONNELLE.md` | dossier `docs/` | fonctionnement métier, fiches F-01 à F-19 et cible fonctionnelle |
 | `docs/CODEX_PROJECT_BOOTSTRAP_v2.md` | dossier `docs/` | méthode générique de reprise / bootstrap d'un projet avec Codex |
-| `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md` | dossier `docs/` | architecture détaillée, socle modulaire, évolution multi-vendeur, production, Docker/Compose, Stripe, stockage, fournisseurs et coûts |
-| `docs/SOCLE_ECOMMERCE_MVDW_v6.md` | dossier `docs/` | règles métier et décisions du socle : panier, Customer, stock, Checkout et accès aux commandes invitées |
+| `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md` | dossier `docs/` | architecture détaillée, socle modulaire, évolution multi-vendeur, production, Docker/Compose, Stripe, stockage, fournisseurs et coûts |
+| `docs/SOCLE_ECOMMERCE_MVDW_v7.md` | dossier `docs/` | règles métier et décisions du socle : panier, Customer, stock, Checkout et accès aux commandes invitées |
 | `ChatGPT-Codex-Bridge` | dossier séparé du dépôt e-commerce | outil facultatif de collaboration ; voir [Chrome DevTools et Pont](#debugging-chrome) |
 | `docs/images/architecture/` | dossier `docs/` | schémas utilisés par le README et la documentation Infrastructure |
 
@@ -490,10 +504,10 @@ Je veux comprendre une fonction F-xx
 → docs/CARTOGRAPHIE_FONCTIONNELLE.md
 
 Je veux comprendre l'architecture ou un choix technique en détail
-→ docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md
+→ docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md
 
 Je veux retrouver les règles métier du socle et du Checkout invité
-→ docs/SOCLE_ECOMMERCE_MVDW_v6.md
+→ docs/SOCLE_ECOMMERCE_MVDW_v7.md
 
 Je veux réutiliser notre méthode sur un autre projet
 → docs/CODEX_PROJECT_BOOTSTRAP_v2.md
@@ -515,7 +529,7 @@ Le storefront reste le site visible par le client. Medusa prend progressivement 
 
 Medusa n'est donc pas une nouvelle interface graphique à la place de notre boutique : il devient le **moteur métier** auquel le storefront se connecte.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md`, sections *Rôle des composants* et *Architecture locale / production*.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md`, sections *Rôle des composants* et *Architecture locale / production*.
 
 ---
 
@@ -564,7 +578,7 @@ Medusa
 PostgreSQL
 ```
 
-> 📚 **Plus de détails :** `docs/CARTOGRAPHIE_FONCTIONNELLE.md` pour les fonctions F-01 à F-19 et `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md` pour les décisions d'architecture.
+> 📚 **Plus de détails :** `docs/CARTOGRAPHIE_FONCTIONNELLE.md` pour les fonctions F-01 à F-19 et `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md` pour les décisions d'architecture.
 
 ---
 
@@ -605,7 +619,7 @@ Un **conteneur** est une instance réellement exécutée à partir d'une image.
 
 ![Du Dockerfile au conteneur](./docs/images/architecture/03-docker-build-flow.png)
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md`, section *Architecture locale Docker / Docker Compose*. On y retrouve `build:`, `image:`, `target`, ports, volumes, noms d'images/conteneurs et différence local / production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md`, section *Architecture locale Docker / Docker Compose*. On y retrouve `build:`, `image:`, `target`, ports, volumes, noms d'images/conteneurs et différence local / production.
 
 ---
 
@@ -679,7 +693,7 @@ docker compose down
 
 Supprime les conteneurs et le réseau Compose. Après cela, `start` ne suffit plus.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md`.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md`.
 
 ---
 
@@ -812,7 +826,7 @@ PostgreSQL
       └── tables e-commerce
 ```
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md`, notamment le rôle du serveur Medusa, du Worker, de PostgreSQL et de Redis.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md`, notamment le rôle du serveur Medusa, du Worker, de PostgreSQL et de Redis.
 
 ---
 
@@ -882,7 +896,7 @@ La commande sécurisée utilisée après audit était :
 docker compose exec -T -w /medusa/apps/backend medusa ../../node_modules/.bin/medusa db:migrate --skip-scripts --skip-links --skip-search --all-or-nothing
 ```
 
-**Ce n'est pas une commande à relancer systématiquement :** elle applique toutes les migrations de schéma réellement en attente, pas seulement un fichier précis. Avant toute réutilisation, vérifier la base cible, la liste des migrations actives et les effets attendus, puis demander une autorisation explicite. Le détail des options est expliqué dans `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md`, §15.12.
+**Ce n'est pas une commande à relancer systématiquement :** elle applique toutes les migrations de schéma réellement en attente, pas seulement un fichier précis. Avant toute réutilisation, vérifier la base cible, la liste des migrations actives et les effets attendus, puis demander une autorisation explicite. Le détail des options est expliqué dans `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md`, §15.12.
 
 ### Afficher les volumes
 
@@ -892,7 +906,7 @@ docker volume ls
 
 > ⚠️ `postgres-data` contient les données locales. Ne pas le supprimer par habitude.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md`, sections sur les stockages, PostgreSQL, sauvegardes et architecture de production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md`, sections sur les stockages, PostgreSQL, sauvegardes et architecture de production.
 
 ---
 
@@ -957,7 +971,7 @@ Un délai explicitement configuré reste respecté.
 
 Carte bancaire et Link utilisent le même Checkout hébergé.
 
-> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md`, section *Paiement Stripe, webhook et création d'Order Medusa* : Payment Provider, événements, signature `whsec_...`, paiement synchrone/asynchrone, idempotence et différence local / production.
+> 📚 **Plus de détails :** `docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md`, section *Paiement Stripe, webhook et création d'Order Medusa* : Payment Provider, événements, signature `whsec_...`, paiement synchrone/asynchrone, idempotence et différence local / production.
 
 ---
 
@@ -974,6 +988,22 @@ Wishlist désactivée : les deux scénarios F-17 conditionnels inversent leur st
 ```
 
 Le scénario ignoré est attendu : la suite contient un scénario F-17 pour la Wishlist activée et un autre pour la Wishlist désactivée. Ce décompte de 35 n'est **pas** un nouveau total de tous les tests ajoutés pendant la phase A.
+
+### Catalogue Seller et catalogue public
+
+Avec la boutique locale démarrée, lancez les tests ciblés depuis la racine du dépôt.
+
+```powershell
+node .\node_modules\playwright\cli.js test tests/f08-seller-catalog.spec.js tests/f14-home.spec.js
+```
+
+F-08 simule les réponses du profil et du catalogue, puis survole la carte avant de cliquer sur ses actions. Il vérifie l’ouverture du dialogue et des fiches ainsi que la désactivation HTML native, le curseur et le message des quatre commandes indisponibles. F-14 couvre le chargement du catalogue public depuis Medusa. Pour le contrôle d’intégration de B-02 sur PostgreSQL jetable, utilisez le lanceur suivant avec l’image locale `postgres:15-alpine`.
+
+```powershell
+.\medusa\apps\backend\scripts\test-staff-auth-postgres.ps1 -Catalogue
+```
+
+Les deux tests Playwright, le contrôle d’intégration et le parcours manuel ont réussi en local. Le contrôle TypeScript global conserve 56 diagnostics préexistants. La validation de B-02 en production reste à réaliser.
 
 ### Suite complète
 
@@ -1230,7 +1260,7 @@ Le README doit rester rapide à utiliser.
 Pour les explications de référence, consulter :
 
 ```text
-docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v15.md
+docs/INFRASTRUCTURE_MEDUSA_STOREFRONT_v16.md
 ```
 
 Ce document détaille notamment :

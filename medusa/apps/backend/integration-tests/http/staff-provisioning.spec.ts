@@ -1,4 +1,5 @@
 import { join } from "node:path"
+import { readFile } from "node:fs/promises"
 import { randomBytes } from "node:crypto"
 import type { AddressInfo } from "node:net"
 import type { IAuthModuleService } from "@medusajs/framework/types"
@@ -8,6 +9,7 @@ import express from "express"
 import { STORE_STAFF_MODULE } from "../../src/modules/store-staff"
 import type StoreStaffService from "../../src/modules/store-staff/service"
 import { STAFF_PASSWORD_PROVIDER } from "../../src/modules/staff-password/service"
+import { assignF14Catalogue } from "../../src/scripts/assign-f14-catalogue"
 
 const dbName = process.env.MVDW_STAFF_TEST_DB
 if (process.env.MVDW_STAFF_TEST_PROVISIONING !== "true"
@@ -39,6 +41,87 @@ medusaIntegrationTestRunner({
     },
   },
   testSuite: ({ getContainer, dbConnection, api }) => {
+    it("links company catalogue to native products", async () => {
+      const container = getContainer()
+      const products = container.resolve(Modules.PRODUCT)
+      const link = container.resolve(ContainerRegistrationKeys.LINK)
+      const query = container.resolve(ContainerRegistrationKeys.QUERY)
+      const staff = container.resolve<StoreStaffService>(STORE_STAFF_MODULE)
+      const auth = container.resolve<IAuthModuleService>(Modules.AUTH)
+      const lifecycle = staff.lifecycle(auth)
+      const company = { name: "Fixture", address: "", about: "", phone: "", email: "" }
+      const { companyId } = await staff.provision(auth, { company, identifier: "shop-admin", fullName: "Fixture Manager" })
+      const password = "fixture-catalogue-password"
+      await lifecycle.activate("shop-admin", await lifecycle.issueCode("shop-admin"), password)
+      const token = await lifecycle.login("shop-admin", password)
+      const source = JSON.parse(await readFile(join(__dirname, "../../import-data/catalog-product-metadata.json"), "utf8"))
+      const handles: string[] = source.map(({ handle }: { handle: string }) => handle)
+      const created = await products.createProducts(handles.map((handle) => ({ title: handle, handle })))
+      const outside = await products.createProducts({ title: "Outside" })
+      const index = await readFile(join(__dirname, "../../../../../experiments/pay-isolation/b02-company-product-uniqueness.sql"), "utf8")
+      await dbConnection.raw(index)
+      await expect(assignF14Catalogue(container, [...handles.slice(1), "missing"], true)).rejects.toThrow("one existing product")
+      expect(await assignF14Catalogue(container, handles, false)).toMatchObject({ missing: 30, existing: 0 })
+      expect(await assignF14Catalogue(container, handles, true)).toMatchObject({ missing: 30, existing: 0 })
+      expect(await assignF14Catalogue(container, handles, true)).toMatchObject({ missing: 0, existing: 30 })
+      const { data } = await query.graph({ entity: "company", fields: ["id", "products.id"], filters: { id: "fixture_company" } })
+      expect(data).toEqual([])
+      const { data: owned } = await query.graph({ entity: "company", fields: ["id", "products.id"], filters: { id: companyId } })
+      expect(owned[0].products.map(({ id }: { id: string }) => id).sort()).toEqual(created.map(({ id }) => id).sort())
+      await expect(link.create({ storeStaff: { company_id: "another_company" }, product: { product_id: created[0].id } })).rejects.toThrow()
+      await expect(dbConnection.raw("INSERT INTO mvdw_company_product (id, company_id, product_id) VALUES ('duplicate', 'another_company', ?)", [created[0].id])).rejects.toMatchObject({ code: "23505" })
+
+      const region = await container.resolve(Modules.REGION).createRegions({ name: "France", currency_code: "eur" })
+      const variant = await products.createProductVariants({ product_id: created[0].id, title: "Default", sku: "F14-FIXTURE" })
+      const priceSet = await container.resolve(Modules.PRICING).createPriceSets({ prices: [{ amount: 25, currency_code: "eur" }] })
+      await link.create({ product: { variant_id: variant.id }, pricing: { price_set_id: priceSet.id } })
+      const previousSecret = process.env.MVDW_STAFF_INTERNAL_SECRET
+      const previousBackend = process.env.MEDUSA_BACKEND_URL
+      const secret = randomBytes(32).toString("hex")
+      process.env.MVDW_STAFF_INTERNAL_SECRET = secret
+      process.env.MEDUSA_BACKEND_URL = api.defaults.baseURL
+      const storefront = express()
+      const staticPath = join(__dirname, "../../../../../public")
+      const { registerStaffAccess } = require("../../../../../staff-access.js")
+      registerStaffAccess(storefront, staticPath, async () => region.id)
+      storefront.use(express.static(staticPath))
+      const server = storefront.listen(0, "127.0.0.1")
+      await new Promise<void>((resolve) => server.once("listening", resolve))
+      const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+      const url = "/internal/staff/catalogue"
+      const options = { headers: { "X-MVDW-Staff-Internal": secret } }
+      const body = { token, regionId: region.id }
+      try {
+        await expect(api.post(url, body)).rejects.toMatchObject({ response: { status: 404 } })
+        await expect(api.post(url, { regionId: region.id }, options)).rejects.toMatchObject({ response: { status: 401 } })
+        const catalogue = await api.post(url, body, options)
+        expect(catalogue.data.map(({ id }: { id: string }) => id).sort()).toEqual(created.map(({ id }) => id).sort())
+        expect((await api.post(url, { ...body, productId: created[0].id }, options)).data).toMatchObject({
+          id: created[0].id,
+          variants: [{ calculated_price: { calculated_amount: 25, currency_code: "eur" } }],
+        })
+        await expect(api.post(url, { ...body, productId: outside.id }, options)).rejects.toMatchObject({ response: { status: 404 } })
+        const headers = { Cookie: `mvdw_staff_session=${token}` }
+        expect((await fetch(base + "/seller/catalogue")).status).toBe(401)
+        expect((await fetch(base + "/seller/edit/" + created[0].id)).status).toBe(401)
+        expect((await fetch(base + "/seller/edit/" + outside.id, { headers })).status).toBe(404)
+        const form = await fetch(base + "/seller/edit/" + created[0].id, { headers })
+        expect(form.status).toBe(200)
+        expect(await form.text()).toContain("/js/seller-edit.js")
+        expect((await fetch(base + "/addProduct.html", { headers })).status).toBe(404)
+        expect((await fetch(base + "/delete-product", { method: "POST", headers })).status).toBe(404)
+        await lifecycle.logout(token)
+        await expect(api.post(url, body, options)).rejects.toMatchObject({ response: { status: 401 } })
+        expect((await fetch(base + "/seller/edit/" + created[0].id, { headers })).status).toBe(401)
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+        if (previousBackend === undefined) delete process.env.MEDUSA_BACKEND_URL
+        else process.env.MEDUSA_BACKEND_URL = previousBackend
+        if (previousSecret === undefined) delete process.env.MVDW_STAFF_INTERNAL_SECRET
+        else process.env.MVDW_STAFF_INTERNAL_SECRET = previousSecret
+      }
+    })
+
     it("reserves one named pending account and replays provisioning without admitting a second account", async () => {
       const container = getContainer()
       const staff = container.resolve<StoreStaffService>(STORE_STAFF_MODULE)

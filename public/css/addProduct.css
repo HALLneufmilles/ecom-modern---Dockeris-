@@ -157,6 +157,11 @@ input::-webkit-inner-spin-button {
   background: #a9a9a9;
 }
 
+#add-btn:disabled,
+#save-btn:disabled {
+  cursor: not-allowed;
+}
+
 .upload-image:hover .delete-image {
   opacity: 0.8;
   pointer-events: all;

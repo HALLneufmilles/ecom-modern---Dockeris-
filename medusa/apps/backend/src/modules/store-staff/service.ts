@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto"
 import type { IAuthModuleService } from "@medusajs/framework/types"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, defineJoinerConfig } from "@medusajs/framework/utils"
 import type { Connection } from "../stripe-reconciliation/persistence"
 import { normalizeStaffIdentifier, STAFF_PASSWORD_PROVIDER } from "../staff-password/service"
 import { StaffLifecycle } from "./lifecycle"
@@ -31,6 +31,24 @@ type ProvisioningInput = {
 }
 
 export default class StoreStaffService {
+  __joinerConfig() {
+    return defineJoinerConfig("storeStaff", {
+      models: [],
+      schema: "type Company { id: ID! }",
+      linkableKeys: { company_id: "Company" },
+      alias: [{ name: ["company", "companies"], entity: "Company", args: { methodSuffix: "Companies" } }],
+    })
+  }
+
+  async listCompanies(filters: { id?: string | string[] } = {}) {
+    const ids = typeof filters.id === "string" ? [filters.id] : filters.id
+    if (ids?.length === 0) return []
+    const { rows } = ids === undefined
+      ? await this.connection.raw("SELECT id FROM mvdw_company")
+      : await this.connection.raw("SELECT id FROM mvdw_company WHERE id = ANY(?::text[])", [ids])
+    return rows as { id: string }[]
+  }
+
   private readonly connection: Connection
 
   constructor(container: Record<string, unknown>) {

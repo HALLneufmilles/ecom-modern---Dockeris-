@@ -1,4 +1,4 @@
-# Socle e-commerce MVDW v6
+# Socle e-commerce MVDW v7
 
 **Publication : 06/12/2026**
 
@@ -32,6 +32,7 @@
 
 | Version | Date de publication | Modification                                                                                                                                                                                                                                                                                 | Chapitre / paragraphe concerné                                                                   |
 | ------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| v7 | 06/12/2026 | Module Link Produit–Entreprise qualifié, rattachement des 30 produits F-14 et lectures Seller validés localement. | Registre § 3, « Accès et profil commercial » et « Catalogue / Variantes / Inventaire / Stock » |
 | v6 | 06/12/2026 | B-01 réalisée et validée localement. Entreprise, compte nominatif, accès, profil et protections effectivement livrés. | Registre § 4 et 5 ; Customer / Auth / Administration |
 | v5 | 04/12/2026 | Consolidation des travaux en attente et arbitrage -14 : profils, entreprise, interfaces, provisionnement et gouvernance des commissions. | Registre § 4 et 6 ; schémas ; remises et commissions ; Customer / Auth / Administration |
 | v5 | 04/12/2026 | 03/12/2026 — Limitation de la largeur d’affichage des illustrations à deux tiers de la zone de lecture, proportions conservées. | Toutes les illustrations |
@@ -121,7 +122,7 @@ L’entreprise représente durablement le commerce et ses informations commercia
 
 ## Registre détaillé des décisions et des évolutions futures
 
-**État au 06/12/2026 : B-01 réalisée et validée sur le site local.** Les décisions du 04/12 restent la référence de conception pour les actions suivantes. Les décisions du présent registre priment sur les propositions historiques incompatibles. `historique-conception/` est le dossier prévu pour les rapports originaux ; les références #175–179 restent dans GitHub. Les prompts -10 et -11 ont été remplacés par -12, pas de rapport d’exécution présumé.
+**État au 06/12/2026 : B-01 et B-02 réalisées et validées sur le site local.** Les décisions du 04/12 restent la référence de conception pour les actions suivantes. Les décisions du présent registre priment sur les propositions historiques incompatibles. `historique-conception/` est le dossier prévu pour les rapports originaux ; les références #175–179 restent dans GitHub. Les prompts -10 et -11 ont été remplacés par -12, pas de rapport d’exécution présumé.
 
 ### 1. Pourquoi B, et quand réexaminer les alternatives
 
@@ -150,7 +151,15 @@ Un correctif commun = une modification, un commit et un push ; plusieurs service
 
 ### 3. Propriété du catalogue et références
 
-Sol (-06) proposait l’appartenance par base sans liens redondants ; Astra -08 proposait une préparation commune A/B, -09 simplifiait en privilégiant B, -12 a évalué le surcoût faible à modéré du lien parent et recommande de le conserver. L’utilisateur valide ce dernier choix. Module Link Medusa privilégié, à confirmer en B-02/B-03 : rattacher les 30 parents F-14 et les futurs parents, y compris les brouillons ; qualifier le hook `productsCreated` et les voies Seller, CSV et Admin pour éviter les produits sans propriétaire. Pas de duplication systématique sur chaque variante, stock ou fichier ; le lien ne remplace ni les permissions ni l’isolation de la base. L’entreprise, pas le gestionnaire, possède le catalogue et les tags inutilisés ; les médias pending appartiennent à son périmètre dès l’import. F-19 ne couvre pas encore la suppression d’un Product entier : B-06 doit préserver les références historiques et les fichiers encore utilisés. Le stock d’une entreprise ne doit jamais être partagé accidentellement avec une autre. Suivre la relation native variante → InventoryItem (article suivi) → InventoryLevel (quantité et réservations à un emplacement autorisé). Un article partagé entre variantes de la même entreprise peut être légitime ; une relation ambiguë est refusée, et une attribution explicite supplémentaire n’est nécessaire que si le périmètre ne peut être déterminé de façon fiable.
+Sol (-06) proposait l’appartenance par base sans liens redondants ; Astra -08 proposait une préparation commune A/B, -09 simplifiait en privilégiant B, -12 a évalué le surcoût faible à modéré du lien parent et recommande de le conserver. L’utilisateur valide ce dernier choix.
+
+**Solution réalisée en B-02, validée localement le 06/12/2026.** Le Module Link Medusa est un mécanisme permettant de relier des données de deux modules sans déplacer les produits dans le module de l’entreprise. Il a été qualifié puis appliqué aux 30 fiches principales F-14 existantes.
+
+Une entreprise peut posséder plusieurs produits ; chaque produit peut avoir au plus un propriétaire actif. Un index d’unicité dans PostgreSQL empêche qu’un deuxième propriétaire actif soit enregistré pour le même produit. Le lien porte sur la fiche principale, pas sur chaque variante : les relations natives Medusa continuent de gérer variantes, inventaire, prix et médias.
+
+**Exemple :** un pantalon est rattaché à l’entreprise ; ses tailles S, M, L et XL restent rattachées au pantalon. Si le gestionnaire quitte l’entreprise, son compte peut être révoqué sans réattribuer ni recréer le pantalon ou ses variantes.
+
+Le rattachement des futurs produits, y compris des brouillons, reste à traiter dans les étapes de création correspondantes. Il reste à qualifier le hook `productsCreated` (point d’extension déclenché lors de la création de produits, piste à vérifier) et les voies Seller, CSV et Admin pour éviter les produits sans propriétaire. Pas de duplication systématique sur chaque variante, stock ou fichier ; le lien ne remplace ni les permissions ni l’isolation de la base. L’entreprise, pas le gestionnaire, possède le catalogue et les tags inutilisés ; les médias pending appartiennent à son périmètre dès l’import. F-19 ne couvre pas encore la suppression d’un Product entier : B-06 doit préserver les références historiques et les fichiers encore utilisés. Le stock d’une entreprise ne doit jamais être partagé accidentellement avec une autre. Suivre la relation native variante → InventoryItem (article suivi) → InventoryLevel (quantité et réservations à un emplacement autorisé). Un article partagé entre variantes de la même entreprise peut être légitime ; une relation ambiguë est refusée, et une attribution explicite supplémentaire n’est nécessaire que si le périmètre ne peut être déterminé de façon fiable.
 
 <img src="./images/conception/propriete.png" alt="Lien parent et inventaire" style="max-width: 66.67%; height: auto;">
 
@@ -192,7 +201,7 @@ Session opaque : secret aléatoire dans cookie dédié (nom proposé `mvdw_staff
 
 <img src="./images/conception/session.png" alt="Vérification et révocation de session" style="max-width: 66.67%; height: auto;">
 
-**Livré en B-01.** Medusa Auth est l’autorité d’authentification. Le provider `staff-password` associe l’identité technique au compte nominatif par `staff_id`. L’entreprise exploitante conserve son identité et son profil PostgreSQL indépendamment du compte, du rôle `store_admin` et de ses autorisations serveur. La précréation par l’Administrateur technique est rejouable sans doublon et le plafond d’un compte est contrôlé sous demandes concurrentes. Le modèle permet plusieurs comptes ultérieurs dans la limite contractuelle. Le compte est activé à l’aide du code temporaire, puis l’Administrateur magasin se connecte et consulte le profil sur `/seller`. Le catalogue sera rattaché à l’entreprise lors des actions suivantes. Le Service Client reste consultatif en phase C et l’architecture V2 est conservée.
+**Livré en B-01.** Medusa Auth est l’autorité d’authentification. Le provider `staff-password` associe l’identité technique au compte nominatif par `staff_id`. L’entreprise exploitante conserve son identité et son profil PostgreSQL indépendamment du compte, du rôle `store_admin` et de ses autorisations serveur. La précréation par l’Administrateur technique est rejouable sans doublon et le plafond d’un compte est contrôlé sous demandes concurrentes. Le modèle permet plusieurs comptes ultérieurs dans la limite contractuelle. Le compte est activé à l’aide du code temporaire, puis l’Administrateur magasin se connecte et consulte le profil sur `/seller`. Le catalogue restait à rattacher à l’issue de B-01 ; cette attribution des 30 produits F-14 a depuis été réalisée et validée localement en B-02 (voir registre § 3). Le Service Client reste consultatif en phase C et l’architecture V2 est conservée.
 
 ### 5. Formulaires, CSV et évolutions métier
 
@@ -205,6 +214,20 @@ Avant B-01, l’inspection retrouvait **deux pages**. Le tableau d’accès ci-d
 Dans les tableaux, **indispensable** qualifie l’action indiquée. Seule la partie accès et profil concerne directement B-01.
 
 ### Accès et profil commercial
+
+**B-02, validée localement le 06/12/2026.** L’Administrateur magasin se connecte sous `/seller` et consulte les cartes du catalogue de son entreprise. Deux questions distinctes sont posées côté serveur : « Qui est connecté ? » (authentification) et « A-t-il le droit de consulter ce produit ? » (autorisation).
+
+1. Express transmet la preuve de session du personnel à Medusa, sans laisser le navigateur choisir l’entreprise.
+2. Medusa vérifie la session, le statut et le rôle du compte, puis retrouve son entreprise.
+3. Medusa utilise le lien Produit–Entreprise pour limiter la liste et la lecture de chaque fiche privée aux produits autorisés.
+
+Même si une personne saisit directement l’URL du formulaire, ce contrôle reste obligatoire. Après déconnexion, l’accès a été refusé sur le site local. Le navigateur ne reçoit aucun privilège Medusa Admin.
+
+<img src="./images/architecture/b02-acces-catalogue.png" alt="B-02 : contrôle de la session et de la propriété du catalogue, accès autorisé ou refusé" style="max-width: 66.67%; height: auto;">
+
+*Schéma des lectures effectivement réalisées en B-02. Les écritures commerciales sont réservées aux étapes suivantes.*
+
+En V2, chaque boutique pourra réutiliser ce modèle dans sa propre instance Medusa et sa propre base. Les autorisations continuent de s’appuyer sur l’identité de l’entreprise et le lien du produit parent au sein de chaque boutique.
 
 | Formulaire et champ | Fonctionnement constaté | Recommandation et raison | Priorité / action | Conséquence visible |
 |---|---|---|---|---|
@@ -224,7 +247,7 @@ Dans les tableaux, **indispensable** qualifie l’action indiquée. Seule la par
 | SKU de variante | Absent. L’édition actuelle récupère un ID depuis l’URL. | Afficher et saisir la référence commerciale de chaque variante lors de sa création. En V1, elle correspond au SKU Medusa, traité comme texte. Préserver les SKU F-14 et les zéros initiaux. | Indispensable, B-03/B-05 | Référence visible par variante. Aucun ID technique demandé. |
 | Prix de référence, remise en %, prix de vente | Trois champs globaux. Le script recalcule certaines valeurs à la touche Entrée. Le serveur historique vérifie surtout leur présence. | Conserver la saisie familière. Définir quelles valeurs font foi, recalculer et contrôler côté serveur montants, devise et arrondi. Une remise nulle ou absente doit permettre un prix normal. Un prix commun peut alimenter les variantes identiques. Une différence réelle doit pouvoir être conservée sans écraser les autres variantes. | Indispensable, B-03/B-05. Règle de prix de référence à arrêter en B-03 | Prix commun conservable. Exception visible seulement si les variantes diffèrent. |
 | Stock | Un nombre global et un minimum de 20 dans l’HTML et les contrôles historiques. | Donner une quantité **physique absolue par variante gérée**, entière et non négative. Accepter zéro et les faibles quantités prévues par la feuille de route. Ne pas répartir ni dupliquer le total. La quantité disponible dérive notamment des réservations. | Indispensable, B-03 | Pour une variante, une quantité suffit. Pour plusieurs, il faut associer clairement référence et quantité. Le minimum affiché de 20 est incompatible. |
-| Champs techniques et propriété | Le script transmet l’e-mail de l’utilisateur. Le produit legacy reçoit un identifiant de document. | Le serveur détermine entreprise, compte, rôle, devise configurée et emplacement autorisé. Medusa fournit les IDs techniques. Si le lien Produit–Entreprise est validé, le renseigner au niveau du parent, y compris pour les brouillons. | Indispensable pour le périmètre, B-01/B-02/B-03 | Aucun champ supplémentaire pour le commerçant. |
+| Champs techniques et propriété | Le script transmet l’e-mail de l’utilisateur. Le produit legacy reçoit un identifiant de document. | Le serveur détermine entreprise, compte, rôle, devise configurée et emplacement autorisé. Medusa fournit les IDs techniques. Le lien Produit–Entreprise est désormais qualifié et appliqué aux 30 produits existants ; le renseigner lors des futures créations au niveau du parent, y compris pour les brouillons. | Indispensable pour le périmètre, B-01/B-02/B-03 | Aucun champ supplémentaire pour le commerçant. |
 
 ### Médias, tags, publication et suppression
 
@@ -349,7 +372,7 @@ Cette partie du cœur Medusa est considérée comme compatible avec une future �
 
 Ne pas créer de modèle spécifique MVDW pour remplacer `Product`, `ProductVariant`, `InventoryItem`, `InventoryLevel` ou `StockLocation`.
 
-Hypothèse historique : un futur `Vendor` devait rester une notion indépendante pouvant être reliée à `Product` et éventuellement à `StockLocation`. Dans l’architecture séparée retenue, ces liens individuels ne sont pas imposés. Une entreprise exploitante par boutique, avec un identifiant stable distinct de celui du gestionnaire. L’appartenance des ressources au périmètre de la boutique découle de sa base dédiée : la proposition de Sol est de ne pas ajouter de `company_id` redondant sur chaque produit, variante, stock ou média. Les liens natifs Medusa, le périmètre des fiches gérables et les autorisations serveur restent à respecter. Les tags personnels inutilisés restent liés au profil d’entreprise ; les médias sont rattachés à la boutique dès leur import via le registre local `managed_media`, avec droits effectifs sur R2. Les imports locaux relèvent du contexte serveur de la boutique ; session, contenu, confirmation et reprise restent contrôlés. Les commandes et références historiques restent indépendantes du gestionnaire courant ; en V2 le compte Stripe historique doit être conservé. Ce modèle simplifié était une proposition de Sol, conservée pour mémoire. Arbitrage du 03/12/2026 : conserver un lien explicite Produit–Entreprise au niveau du parent (Module Link privilégié, à qualifier en B-02/B-03), sans dupliquer systématiquement company_id sur les variantes et stocks ; relations natives et autorisations restent nécessaires.
+Hypothèse historique : un futur `Vendor` devait rester une notion indépendante pouvant être reliée à `Product` et éventuellement à `StockLocation`. Dans l’architecture séparée retenue, ces liens individuels ne sont pas imposés. Une entreprise exploitante par boutique, avec un identifiant stable distinct de celui du gestionnaire. L’appartenance des ressources au périmètre de la boutique découle de sa base dédiée : la proposition de Sol est de ne pas ajouter de `company_id` redondant sur chaque produit, variante, stock ou média. Les liens natifs Medusa, le périmètre des fiches gérables et les autorisations serveur restent à respecter. Les tags personnels inutilisés restent liés au profil d’entreprise ; les médias sont rattachés à la boutique dès leur import via le registre local `managed_media`, avec droits effectifs sur R2. Les imports locaux relèvent du contexte serveur de la boutique ; session, contenu, confirmation et reprise restent contrôlés. Les commandes et références historiques restent indépendantes du gestionnaire courant ; en V2 le compte Stripe historique doit être conservé. Ce modèle simplifié était une proposition de Sol, conservée pour mémoire. Arbitrage du 03/12/2026 : conserver un lien explicite Produit–Entreprise au niveau du parent (Module Link qualifié et appliqué en B-02 pour F-14, rattachement des futurs produits à traiter dans leurs parcours de création), sans dupliquer systématiquement company_id sur les variantes et stocks ; relations natives et autorisations restent nécessaires.
 
 ### Éléments pouvant rester tels quels actuellement
 

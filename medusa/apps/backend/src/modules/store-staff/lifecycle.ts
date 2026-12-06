@@ -164,6 +164,10 @@ export class StaffLifecycle {
     })
   }
 
+  async catalogueCompany(token: unknown) {
+    return this.db.transaction(async (tx) => (await this.session(tx, token)).company_id)
+  }
+
   async logout(token: unknown) {
     if (isToken(token)) await this.db.raw("DELETE FROM mvdw_staff_session WHERE token_hash = ?", [digest(token)])
   }

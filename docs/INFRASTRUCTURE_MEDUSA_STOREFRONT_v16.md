@@ -1,4 +1,4 @@
-# INFRASTRUCTURE MEDUSA + STOREFRONT — v15
+# INFRASTRUCTURE MEDUSA + STOREFRONT — v16
 
 ## Table des matières
 
@@ -32,6 +32,7 @@
 14. [Socle e-commerce MVDW configurable et évolution multi-vendeur](#14-socle-e-commerce-mvdw-configurable-et-évolution-multi-vendeur)
     - [14.7 Déploiements multiboutiques et authentification](#147-déploiements-multiboutiques-et-authentification--conception-du-03122026)
       - [B-01 en service local](#b-01-en-service-local)
+      - [B-02 en service local](#b-02-en-service-local)
      - [Responsabilités d’exploitation et accès du personnel](#responsabilités-dexploitation-et-accès-du-personnel)
 15. [Architecture locale Docker / Docker Compose](#15-architecture-locale-docker--docker-compose)
     - [15.12 PostgreSQL : module guest-order-access et migrations](#1512-postgresql--module-guest-order-access-et-migrations)
@@ -78,6 +79,7 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v16 | 06/12/2026 | Qualification du Module Link Produit–Entreprise, installation locale ciblée A2, droits du rôle applicatif et mise en service B-02. | § 14.7, sommaire |
 | v15 | 06/12/2026 | Accès du personnel B-01 livré, migrations ciblées, laboratoire jetable et mise en service locale sous A2. | § 14.7 ; sommaire |
 | v14 | 04/12/2026 | Consolidation des travaux en attente, responsabilités d’exploitation, préparation des comptes et séparation des interfaces. | § 14.5–14.7 ; sommaire |
 | v14 | 04/12/2026 | 03/12/2026 — Limitation de la largeur d’affichage des illustrations à deux tiers de la zone de lecture, proportions conservées. | Toutes les illustrations |
@@ -105,7 +107,7 @@
 > Document technique de référence pour l’infrastructure e-commerce basée sur Medusa et son storefront.
 > Le `README.md` principal reste centré sur l’utilisation quotidienne, le démarrage, l’arrêt, le développement, les tests et la maintenance courante.
 >
-> **Version documentaire : v15 — publication du 06/12/2026.**
+> **Version documentaire : v16 — publication du 06/12/2026.**
 > **Dernière mise à jour des tarifs et choix de stockage médias : septembre 2026.**
 > Les tarifs externes doivent être revérifiés avant tout devis client.
 >
@@ -927,7 +929,7 @@ capacité Vendor future
 
 ### 14.6 Conséquence pour F-07 à F-13
 
-**Actualisation du 01/12/2026 :** Seller MVDW natif en phase B, pages existantes préservées comme base/repli sans réexposer les routes legacy. Compte Administrateur magasin précréé par l’Administrateur technique, identifiant dédié et mot de passe sur `/seller`, entreprise stable distincte du gestionnaire, session distincte du Customer et droits contrôlés côté serveur. Aucun privilège Admin dans le navigateur. Une entreprise exploitante par boutique, avec un identifiant stable distinct de celui du gestionnaire. L’appartenance des ressources au périmètre de la boutique découle de sa base dédiée : la proposition de Sol est de ne pas ajouter de `company_id` redondant sur chaque produit, variante, stock ou média. Les liens natifs Medusa, le périmètre des fiches gérables et les autorisations serveur restent à respecter. Les tags personnels inutilisés restent liés au profil d’entreprise ; les médias sont rattachés à la boutique dès leur import via le registre local `managed_media`, avec droits effectifs sur R2. Les imports locaux relèvent du contexte serveur de la boutique ; session, contenu, confirmation et reprise restent contrôlés. Les commandes et références historiques restent indépendantes du gestionnaire courant ; en V2 le compte Stripe historique doit être conservé. Ce modèle simplifié était une proposition de Sol, conservée pour mémoire. Arbitrage du 03/12/2026 : conserver un lien explicite Produit–Entreprise au niveau du parent (Module Link privilégié, à qualifier en B-02/B-03), sans dupliquer systématiquement company_id sur les variantes et stocks ; relations natives et autorisations restent nécessaires. La liste historique suivante est à lire avec cette actualisation : Medusa Admin demeure l’outil d’administration globale, non l’espace de travail imposé à l’Administrateur magasin.
+**Actualisation du 01/12/2026 :** Seller MVDW natif en phase B, pages existantes préservées comme base/repli sans réexposer les routes legacy. Compte Administrateur magasin précréé par l’Administrateur technique, identifiant dédié et mot de passe sur `/seller`, entreprise stable distincte du gestionnaire, session distincte du Customer et droits contrôlés côté serveur. Aucun privilège Admin dans le navigateur. Une entreprise exploitante par boutique, avec un identifiant stable distinct de celui du gestionnaire. L’appartenance des ressources au périmètre de la boutique découle de sa base dédiée : la proposition de Sol est de ne pas ajouter de `company_id` redondant sur chaque produit, variante, stock ou média. Les liens natifs Medusa, le périmètre des fiches gérables et les autorisations serveur restent à respecter. Les tags personnels inutilisés restent liés au profil d’entreprise ; les médias sont rattachés à la boutique dès leur import via le registre local `managed_media`, avec droits effectifs sur R2. Les imports locaux relèvent du contexte serveur de la boutique ; session, contenu, confirmation et reprise restent contrôlés. Les commandes et références historiques restent indépendantes du gestionnaire courant ; en V2 le compte Stripe historique doit être conservé. Ce modèle simplifié était une proposition de Sol, conservée pour mémoire. Arbitrage du 03/12/2026 : conserver un lien explicite Produit–Entreprise au niveau du parent (Module Link qualifié et appliqué en B-02 pour F-14, rattachement des futurs produits à traiter dans leurs parcours de création), sans dupliquer systématiquement company_id sur les variantes et stocks ; relations natives et autorisations restent nécessaires. La liste historique suivante est à lire avec cette actualisation : Medusa Admin demeure l’outil d’administration globale, non l’espace de travail imposé à l’Administrateur magasin.
 
 Pour la migration actuelle :
 
@@ -989,6 +991,45 @@ Le lanceur `medusa/apps/backend/scripts/test-staff-auth-postgres.ps1` démarre u
 
 Les protections F-19 déjà validées restent acquises ; l’import Seller et la suppression du produit entier sont des extensions à réaliser, pas des résultats acquis. Le registre local porte le périmètre des médias dès import ; vérifier les références avant suppression et les droits R2 en V2. Références : Socle, rapports -08/-09/-12/-13 archivés et feuille V2. Aucun test, déploiement, service ou configuration modifié dans cette édition.
 
+
+#### B-02 en service local
+
+**B-02, validée localement le 06/12/2026.** L’entreprise existante possède désormais son catalogue de 30 produits F-14 indépendamment de la personne qui l’administre. La mise en service a ajouté le lien de propriété et les lectures sécurisées du catalogue, sans recréer les produits ni modifier leurs données commerciales.
+
+**Comment fonctionne le lien Produit–Entreprise ?**
+
+Le module `store-staff` contient notamment les informations de l’entreprise et de ses comptes. Une configuration de jointure ciblée (la déclaration qui permet à Medusa de retrouver l’entreprise par son identifiant) expose la clé de l’entreprise existante à Medusa. Le Module Link `company-product` relie ensuite cette entreprise au produit parent, c’est-à-dire la fiche principale. Les variantes et les autres données commerciales conservent leurs relations natives Medusa.
+
+| Élément PostgreSQL | Rôle concret |
+|---|---|
+| `public.mvdw_company_product` | Table de liaison contenant les 30 associations F-14. Chaque association relie un produit parent à son entreprise. |
+| `mvdw_company_product_one_active_owner` | Index partiel d’unicité : un même `product_id` ne peut figurer qu’une fois parmi les liens actifs (`deleted_at` nul). Il empêche deux propriétaires actifs pour un même produit, sans imposer cette unicité aux anciens liens inactifs. |
+| `mvdw_capture_app` | Rôle PostgreSQL utilisé par l’application. Sur cette table de liaison, il dispose uniquement de `SELECT` (lecture), sans autorisation d’ajout, de modification ou de suppression. |
+
+**Exemple :** les 30 fiches peuvent appartenir à la même entreprise, mais PostgreSQL refuse qu’une fiche ait simultanément deux propriétaires actifs. Changer de gestionnaire n’exige donc pas de reconstruire le catalogue. Le droit `SELECT` porte sur cette table seulement : il ne décrit pas l’ensemble des droits de l’application sur les autres tables.
+
+**Contrôle des accès.** Express transmet la preuve de session du personnel. Medusa identifie l’entreprise depuis le compte, vérifie les droits et contrôle le rattachement pour la liste du catalogue et la lecture privée du produit, y compris l’ouverture directe du formulaire. Le secret interne B-01 reste côté serveur. Aucun privilège Medusa Admin n’est transmis au navigateur.
+
+<img src="./images/architecture/b02-acces-catalogue.png" alt="B-02 : session du personnel, contrôle de propriété et lectures autorisées ou refusées" style="max-width: 66.67%; height: auto;">
+
+**Qualification et installation sous A2 : deux environnements différents.**
+
+Le laboratoire PostgreSQL jetable sert à essayer les changements sur des données de test, sans toucher à la base habituelle. La base locale persistante `medusa` contient, elle, le catalogue réel du démonstrateur. Le succès du laboratoire ne vaut pas autorisation d’intervenir sur la base persistante : le point d’arrêt A2 reste obligatoire.
+
+<img src="./images/architecture/b02-qualification-a2.png" alt="B-02 : qualification isolée, autorisation A2, installation ciblée et validation locale" style="max-width: 66.67%; height: auto;">
+
+1. **Qualification.** Le mode `-Catalogue` du lanceur `medusa/apps/backend/scripts/test-staff-auth-postgres.ps1` utilise le conteneur PostgreSQL jetable décrit ci-dessus. Il a permis de valider l’attribution de 30 produits de test utilisant les références F-14, la réexécution sans doublon, la règle d’un propriétaire actif au maximum, le prix Medusa et les refus d’accès. Le conteneur jetable a ensuite été supprimé.
+2. **Installation A2.** Après autorisation explicite, `experiments/pay-isolation/install-b01-local.ps1 -Catalogue -Inspect` a contrôlé en lecture seule le moteur Docker local, le service Medusa, la base `medusa`, les rôles A2 et les 30 cibles. Le même lanceur en mode `-Catalogue`, sans `-Inspect`, a créé de façon ciblée le lien, son index, les 30 associations et le droit de lecture. Il utilise `install-b02-local-runtime.cjs`. Les historiques Medusa, A2 et B-01 contrôlés sont restés intacts. Ces commandes décrivent l’opération réalisée ; elles ne sont pas des commandes de démarrage quotidien. Les règles A2 de ciblage, de protection des accès et d’autorisation avant intervention persistante restent applicables.
+3. **Remise en service.** `activate-a2-local.ps1 -StaffAccessRefresh` a reconstruit l’image Medusa hors ligne et recréé Medusa et `server-dev` sous A2 pour que les services exécutent le code actualisé.
+
+| Contrôle après remise en service | Résultat et signification |
+|---|---|
+| Medusa `/health` | `200` : le service répond. |
+| Express `/seller` | `200` : la page est servie. Cela ne donne pas en soi accès au catalogue privé. |
+| Liste du catalogue et formulaire sans session | `401` (`Unauthorized`) : le serveur refuse l’accès privé. |
+| Ancien alias `/addProduct.html` | `404` (`Not Found`) : l’ancien accès n’est plus disponible. |
+
+F-08 (interface Seller avec réponses simulées), F-14 (chargement du catalogue public Medusa) et le parcours manuel sur le site local ont réussi. L’ouverture du formulaire, les quatre commandes temporairement indisponibles et le refus d’accès après déconnexion sont validés. La validation en production reste à réaliser.
 
 ## 15. Architecture locale Docker / Docker Compose
 

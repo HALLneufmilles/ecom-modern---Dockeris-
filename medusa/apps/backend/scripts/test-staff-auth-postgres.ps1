@@ -1,7 +1,7 @@
-param([switch]$Provisioning, [switch]$Lifecycle, [switch]$Storefront)
+param([switch]$Provisioning, [switch]$Lifecycle, [switch]$Storefront, [switch]$Catalogue)
 
 $ErrorActionPreference = 'Stop'
-if (@($Provisioning, $Lifecycle, $Storefront).Where({ $_ }).Count -gt 1) { throw 'Select only one staff test mode.' }
+if (@($Provisioning, $Lifecycle, $Storefront, $Catalogue).Where({ $_ }).Count -gt 1) { throw 'Select only one staff test mode.' }
 $docker = (Get-Command docker.exe -ErrorAction Stop).Source
 $node = (Get-Command node.exe -ErrorAction Stop).Source
 $dockerTarget = @('--host', 'npipe:////./pipe/dockerDesktopLinuxEngine')
@@ -17,7 +17,7 @@ $environment = @{
     DB_USERNAME = 'mvdw_staff_test'
     DB_PASSWORD = $password
     MVDW_STAFF_TEST_DB = $database
-    MVDW_STAFF_TEST_PROVISIONING = if ($Provisioning -or $Lifecycle -or $Storefront) { 'true' } else { $null }
+    MVDW_STAFF_TEST_PROVISIONING = if ($Provisioning -or $Lifecycle -or $Storefront -or $Catalogue) { 'true' } else { $null }
     NODE_ENV = 'test'
     DATABASE_URL = $null
     DB_TEMP_NAME = $null
@@ -63,8 +63,9 @@ try {
     Push-Location $backend
     $locationPushed = $true
     # Avoid loading the normal backend test environment and its .env files.
-    $spec = if ($Provisioning -or $Lifecycle -or $Storefront) { 'staff-provisioning.spec.ts' } else { 'staff-auth.spec.ts' }
+    $spec = if ($Provisioning -or $Lifecycle -or $Storefront -or $Catalogue) { 'staff-provisioning.spec.ts' } else { 'staff-auth.spec.ts' }
     $selection = if ($Provisioning) { @('--testNamePattern', 'reserves one named pending account') } elseif ($Lifecycle) { @('--testNamePattern', 'activates once') } elseif ($Storefront) { @('--testNamePattern', 'protects the storefront') }
+    if ($Catalogue) { $selection = @('--testNamePattern', 'links company catalogue') }
     & $node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config integration-tests/fixtures/staff-auth/jest.config.cjs --runInBand --forceExit --runTestsByPath "integration-tests/http/$spec" @selection
     if ($LASTEXITCODE -ne 0) { throw 'Staff Auth integration test failed.' }
 } finally {

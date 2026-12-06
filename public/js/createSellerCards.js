@@ -1,46 +1,56 @@
-const createSellerCard = (data) => {
-  let productContainer = document.querySelector(".product-container");
-  productContainer.innerHTML += `
-    <div class="product-card">
-        <div class="product-image">
-            ${data.draft ? `<span class="tag">Draft</span>` : ""}            
-            <img src="${data.images[0] || "img/no image.png"}" class="product-thumb" alt="">
-            <button class="card-action-btn edit-btn" onclick="location.href = '/add-product/${data.id}'"><img src="img/edit.png" alt=""></button>
-            <button class="card-action-btn open-btn" onclick="location.href = '/products/${data.id}'"><img src="img/open.png" alt=""></button>
-            <button class="card-action-btn delete-popup-btn" onclick="openDeletePopup('${data.id}')"><img src="img/delete.png" alt=""></button>
-        </div>
-        <div class="product-info">
-            <h2 class="product-brand">${data.name}</h2>
-            <p class="product-short-des">${data.shortDes}</p>
-            <span class="price">$${data.sellPrice}</span> <span class="actual-price">$${data.actualPrice}</span>
-        </div>
+"use strict";
+
+const sellerListing = document.querySelector(".product-listing");
+const sellerCards = sellerListing.querySelector(".product-container");
+const sellerDelete = sellerListing.querySelector(".delete-alert");
+const sellerDeleteConfirm = sellerDelete.querySelector(".delete-btn");
+const deleteUnavailable = sellerDeleteConfirm.title;
+sellerDelete.querySelector(".close-btn").addEventListener("click", () => {
+  sellerDelete.style.display = "";
+});
+
+function createSellerCard(product) {
+  const card = document.createElement("div");
+  card.className = "product-card";
+  card.innerHTML = `
+    <div class="product-image">
+      <img class="product-thumb" alt="">
+      <button class="card-action-btn edit-btn" aria-label="Modifier"><img src="/img/edit.png" alt=""></button>
+      <button class="card-action-btn open-btn" aria-label="Ouvrir"><img src="/img/open.png" alt=""></button>
+      <button class="card-action-btn delete-popup-btn" aria-label="Supprimer"><img src="/img/delete.png" alt=""></button>
     </div>
-    `;
-};
-
-const openDeletePopup = (id) => {
-  let deleteAlert = document.querySelector(".delete-alert");
-  deleteAlert.style.display = "flex";
-
-  let closeBtn = document.querySelector(".close-btn");
-  closeBtn.addEventListener("click", () => (deleteAlert.style.display = null));
-
-  let deleteBtn = document.querySelector(".delete-btn");
-  deleteBtn.addEventListener("click", () => deleteItem(id));
-};
-
-const deleteItem = (id) => {
-  fetch("/delete-product", {
-    method: "post",
-    headers: new Headers({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ id: id }),
-  })
-    .then((res) => res.json())
-    .then((data) => {
-      if (data == "success") {
-        location.reload();
-      } else {
-        showAlert("some error occured while deleting the product. Try Again");
-      }
-    });
-};
+    <div class="product-info">
+      <h2 class="product-brand"></h2>
+      <p class="product-short-des"></p>
+      <span class="price"></span> <span class="actual-price"></span>
+    </div>`;
+  const image = card.querySelector(".product-thumb");
+  image.src = product.thumbnail || product.images?.[0]?.url || "/img/no image.png";
+  if (product.status !== "published") {
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = product.status === "draft" ? "Draft" : product.status;
+    image.before(tag);
+  }
+  card.querySelector(".product-brand").textContent = product.title;
+  card.querySelector(".product-short-des").textContent = product.subtitle || product.description;
+  const price = product.variants?.find((variant) => variant.calculated_price)?.calculated_price;
+  if (price?.calculated_amount != null && price.currency_code) {
+    const currency = new Intl.NumberFormat("fr-FR", { style: "currency", currency: price.currency_code });
+    card.querySelector(".price").textContent = currency.format(price.calculated_amount);
+    if (price.original_amount > price.calculated_amount) {
+      card.querySelector(".actual-price").textContent = currency.format(price.original_amount);
+    }
+  }
+  const id = encodeURIComponent(product.id);
+  card.querySelector(".edit-btn").onclick = () => { location.href = "/seller/edit/" + id; };
+  const open = card.querySelector(".open-btn");
+  open.disabled = product.status !== "published";
+  open.onclick = () => { location.href = "/products/" + id; };
+  card.querySelector(".delete-popup-btn").onclick = () => {
+    sellerDelete.querySelector(".text").textContent =
+      "are you sure ? you want to delete this product — " + product.title + " · " + deleteUnavailable;
+    sellerDelete.style.display = "flex";
+  };
+  sellerCards.append(card);
+}

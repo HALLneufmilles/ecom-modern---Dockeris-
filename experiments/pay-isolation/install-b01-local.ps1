@@ -1,4 +1,4 @@
-param([switch]$Inspect)
+param([switch]$Inspect, [switch]$Catalogue)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -9,7 +9,7 @@ function Invoke-CheckedDocker {
     param([string[]]$Arguments, [string]$Payload)
     if ($Payload) { $result = $Payload | & docker @Arguments }
     else { $result = & docker @Arguments }
-    if ($LASTEXITCODE -ne 0) { throw "Scoped B-01 Docker operation failed (exit $LASTEXITCODE)." }
+    if ($LASTEXITCODE -ne 0) { throw "Scoped A2 Docker operation failed (exit $LASTEXITCODE)." }
     return ($result -join "`n")
 }
 
@@ -60,4 +60,14 @@ $payload = @{
     inspect = [bool]$Inspect
 } | ConvertTo-Json -Compress -Depth 5
 $bootstrap = 'const fs=require(''node:fs''),Module=require(''node:module'');const p=JSON.parse(fs.readFileSync(0,''utf8''));const m=new Module(''/medusa/install-b01-local-runtime.cjs'');m.paths=Module._nodeModulePaths(''/medusa'');m._compile(p.runtime,''/medusa/install-b01-local-runtime.cjs'');m.exports.install(p).catch(()=>{console.error(''B01_INSTALL=FAILED phase=runtime'');process.exitCode=1;});'
+if ($Catalogue) {
+    $payload = @{
+        runtime = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'install-b02-local-runtime.cjs'))
+        handles = @(([IO.File]::ReadAllText((Join-Path $repo 'medusa/apps/backend/import-data/catalog-product-metadata.json')) | ConvertFrom-Json).handle)
+        indexSql = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'b02-company-product-uniqueness.sql'))
+        password = $lines[1].Substring('A2_MIGRATOR_PASSWORD='.Length)
+        inspect = [bool]$Inspect
+    } | ConvertTo-Json -Compress -Depth 5
+    $bootstrap = $bootstrap.Replace('install-b01-local-runtime', 'install-b02-local-runtime').Replace('B01_INSTALL', 'B02_INSTALL')
+}
 Invoke-CheckedDocker -Arguments ($dockerTarget + @('exec', '-i', '-w', '/medusa', $container, 'node', '-e', $bootstrap)) -Payload $payload

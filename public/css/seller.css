@@ -71,6 +71,11 @@ textarea {
 
 /* product listing */
 
+.add-product .btn:disabled,
+.delete-alert .delete-btn:disabled {
+  cursor: not-allowed;
+}
+
 .add-product {
   width: 15%;
   display: flex;

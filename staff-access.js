@@ -27,7 +27,7 @@ function trustedOrigin(req) {
   return allowed.includes(req.get("Origin"));
 }
 
-function registerStaffAccess(app, staticPath) {
+function registerStaffAccess(app, staticPath, getRegionId) {
   // Check decoded aliases before static files are served.
   app.use((req, res, next) => {
     let pathname;
@@ -45,6 +45,32 @@ function registerStaffAccess(app, staticPath) {
   app.get("/seller", (_req, res) => {
     res.set("Cache-Control", "no-store").sendFile(path.join(staticPath, "seller.html"));
   });
+
+  async function catalogue(req, res, edit = false) {
+    res.set("Cache-Control", "no-store");
+    const token = readStaffCookie(req);
+    if (!token) return res.sendStatus(401);
+    const secret = process.env.MVDW_STAFF_INTERNAL_SECRET;
+    if (!/^[a-f0-9]{64}$/.test(secret || "")) return res.sendStatus(503);
+    try {
+      const response = await fetch(new URL("/internal/staff/catalogue", process.env.MEDUSA_BACKEND_URL || "http://medusa:9000"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-MVDW-Staff-Internal": secret },
+        body: JSON.stringify({ token, productId: req.params.id, regionId: await getRegionId() }),
+        signal: AbortSignal.timeout(8000),
+        redirect: "error",
+      });
+      if (!response.ok) return res.sendStatus([400, 401, 404].includes(response.status) ? response.status : 503);
+      if (edit) return res.sendFile(path.join(staticPath, "addProduct.html"));
+      return res.json(await response.json());
+    } catch {
+      return res.sendStatus(503);
+    }
+  }
+
+  app.get("/seller/catalogue", (req, res) => catalogue(req, res));
+  app.get("/seller/catalogue/:id", (req, res) => catalogue(req, res));
+  app.get("/seller/edit/:id", (req, res) => catalogue(req, res, true));
 
   app.all("/seller/access/:action", express.json({ limit: "8kb" }), async (req, res) => {
     res.set("Cache-Control", "no-store");

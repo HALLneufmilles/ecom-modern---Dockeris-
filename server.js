@@ -91,7 +91,7 @@ let staticPath = path.join(__dirname, "public");
 const app = express();
 
 //middlewares
-registerStaffAccess(app, staticPath);
+registerStaffAccess(app, staticPath, () => getDefaultMedusaRegionId());
 app.use(express.static(staticPath));
 
 app.post("/stripe-checkout/webhook", express.raw({ type: "application/json" }), async (req, res) => {
