@@ -1,4 +1,4 @@
-# INFRASTRUCTURE MEDUSA + STOREFRONT — v14
+# INFRASTRUCTURE MEDUSA + STOREFRONT — v15
 
 ## Table des matières
 
@@ -31,6 +31,7 @@
 13. [Propriété et réutilisation du code](#13-propriété-et-réutilisation-du-code)
 14. [Socle e-commerce MVDW configurable et évolution multi-vendeur](#14-socle-e-commerce-mvdw-configurable-et-évolution-multi-vendeur)
     - [14.7 Déploiements multiboutiques et authentification](#147-déploiements-multiboutiques-et-authentification--conception-du-03122026)
+      - [B-01 en service local](#b-01-en-service-local)
      - [Responsabilités d’exploitation et accès du personnel](#responsabilités-dexploitation-et-accès-du-personnel)
 15. [Architecture locale Docker / Docker Compose](#15-architecture-locale-docker--docker-compose)
     - [15.12 PostgreSQL : module guest-order-access et migrations](#1512-postgresql--module-guest-order-access-et-migrations)
@@ -77,6 +78,7 @@
 
 | Version | Date de publication | Modification | Chapitre / paragraphe concerné |
 |---|---|---|---|
+| v15 | 06/12/2026 | Accès du personnel B-01 livré, migrations ciblées, laboratoire jetable et mise en service locale sous A2. | § 14.7 ; sommaire |
 | v14 | 04/12/2026 | Consolidation des travaux en attente, responsabilités d’exploitation, préparation des comptes et séparation des interfaces. | § 14.5–14.7 ; sommaire |
 | v14 | 04/12/2026 | 03/12/2026 — Limitation de la largeur d’affichage des illustrations à deux tiers de la zone de lecture, proportions conservées. | Toutes les illustrations |
 | v14 | 04/12/2026 | 03/12/2026 — Comparaison datée des coûts et services, déploiements communs, isolation, sessions Seller conçues et limites. | 5 ; 14.5–14.7 ; sommaire |
@@ -103,7 +105,7 @@
 > Document technique de référence pour l’infrastructure e-commerce basée sur Medusa et son storefront.
 > Le `README.md` principal reste centré sur l’utilisation quotidienne, le démarrage, l’arrêt, le développement, les tests et la maintenance courante.
 >
-> **Version documentaire : v14 — publication du 04/12/2026.**
+> **Version documentaire : v15 — publication du 06/12/2026.**
 > **Dernière mise à jour des tarifs et choix de stockage médias : septembre 2026.**
 > Les tarifs externes doivent être revérifiés avant tout devis client.
 >
@@ -966,7 +968,22 @@ Déployer le même commit sur boutique pilote puis autres boutiques ; préserver
 
 <img src="./images/conception/page-independante.png" alt="Entrée commune indépendante" style="max-width: 66.67%; height: auto;">
 
-**B-01, fonctionnement à réaliser (non opérationnel à ce jour) :** Medusa Auth avec provider réservé `staff-password`, session opaque PostgreSQL, compte nominatif et rôle serveur. Express transmet la preuve, Medusa décide ; cookies distincts, HTTPS/Secure en production, HttpOnly, SameSite=Lax, pas de Domain partagé, protections CSRF, anti-abus, secrets hors journaux et dépôt. Code unique 30 min, inactivité 60 min, durée absolue 12 h. Sessions révocables et persistantes après redémarrage si base disponible, mais aucune preuve de ce comportement à ce stade. Ne pas transmettre tous les cookies à Medusa ; conserver les Set-Cookie Customer et invité. Fermer les routes génériques du provider personnel et les alias HTML privés, sans casser les routes publiques. Pas de Redis imposé ; détails et cycle de vie dans le Socle. En B+, un routage de confiance vers le backend de la boutique serait indispensable, jamais un choix libre d’entreprise par le navigateur. En V2, secrets, rôles SQL, accès R2 et cookies isolés réellement ; une URL différente ne suffit pas à prouver l’isolation.
+#### B-01 en service local
+
+**B-01, validée localement le 06/12/2026.** Medusa Auth avec provider réservé `staff-password`, session opaque PostgreSQL, compte nominatif et rôle serveur. Express transmet la preuve, Medusa décide ; cookies distincts, HTTPS/Secure en production, HttpOnly, SameSite=Lax, pas de Domain partagé, protections CSRF, anti-abus, secrets hors journaux et dépôt. Code unique 30 min, inactivité 60 min, durée absolue 12 h. Sessions révocables et persistantes après redémarrage si base disponible, avec persistance après actualisation F5 observée sur le site local. La persistance après redémarrage demeure un comportement attendu du stockage PostgreSQL. Ne pas transmettre tous les cookies à Medusa ; conserver les Set-Cookie Customer et invité. Fermer les routes génériques du provider personnel et les alias HTML privés, sans casser les routes publiques. Pas de Redis imposé ; détails et cycle de vie dans le Socle. En B+, un routage de confiance vers le backend de la boutique serait indispensable, jamais un choix libre d’entreprise par le navigateur. En V2, secrets, rôles SQL, accès R2 et cookies isolés réellement ; une URL différente ne suffit pas à prouver l’isolation.
+
+Medusa 2.19.0 charge le provider `staff-password` depuis `src/modules/staff-password/` et réutilise `scrypt-kdf` 2.0.1 depuis le paquet `@medusajs/medusa/auth-emailpass` déjà installé. Le provider vérifie le rattachement `staff_id`. La garde `src/api/staff-auth-boundary.ts` ferme les entrées Auth génériques destinées au personnel, tout en conservant les parcours Customer et Medusa Admin. Le module `src/modules/store-staff/` contrôle le statut, le rôle et la session pour le compte nominatif. La route `src/api/internal/staff/[action]/route.ts` est appelée par `staff-access.js` côté Express. Le secret de liaison est fourni par `MVDW_STAFF_INTERNAL_SECRET`. La surcharge `compose.guest-local.yaml` le charge depuis le fichier privé `staff-local.env` situé dans le dossier local protégé `MVDW/A2-local`.
+
+Express contrôle l’origine des écritures, ferme les alias et entrées d’écriture Seller legacy et sert `/seller`. Medusa décide de l’accès au profil. Le cookie opaque `mvdw_staff_session`, de portée `/seller`, est HttpOnly, SameSite=Lax et Secure sous HTTPS ou en environnement de production. Les sessions et codes temporaires sont conservés sous forme d’empreintes SHA-256. La récupération assistée et le changement de mot de passe révoquent toutes les sessions du compte. La suspension et la révocation invalident également les codes. Le contrôle anti-abus utilise des compteurs PostgreSQL.
+
+| Migration | Tables `public` |
+|---|---|
+| `20261205160000` | `mvdw_company`, `mvdw_staff_account` |
+| `20261205161000` | `mvdw_staff_code`, `mvdw_staff_session`, `mvdw_staff_attempt` |
+
+Les deux migrations ont été essayées sur PostgreSQL jetable, puis appliquées à la base locale `medusa`. `experiments/pay-isolation/install-b01-local.ps1` et `install-b01-local-runtime.cjs` emploient `mvdw_capture_migrator` sous `mvdw_capture_owner` avec une liste explicite de deux classes. Ils consignent les entrées dans `capture_migrations.b01_history`. Les historiques existants restent intacts. Le rôle d’exécution `mvdw_capture_app` reçoit les droits de lecture et d’insertion nécessaires sur les cinq tables, la suppression sur codes, sessions et compteurs, et la mise à jour des seules colonnes utilisées. `activate-a2-local.ps1 -StaffAccessRefresh`, avec `staff-local-operations.ps1`, recrée Medusa et `server-dev` sous les surcharges A2 et contrôle leur fonctionnement. Le rôle restreint, le conteneur PostgreSQL et l’état du checkout invité sont conservés.
+
+Le lanceur `medusa/apps/backend/scripts/test-staff-auth-postgres.ps1` démarre un conteneur PostgreSQL 15 temporaire avec une image locale, des identifiants générés, un stockage en mémoire et un port publié exclusivement sur la boucle locale. Il contrôle l’identité du conteneur, ses montages, son port et l’adresse de la base avant les tests. La configuration Medusa de test utilise uniquement cette base. Le lanceur vérifie le marqueur de propriété avant de supprimer le conteneur. Le laboratoire valide le provider, la concurrence au provisionnement, le cycle de vie des sessions et le raccordement HTTP. La validation du parcours navigateur porte sur le site local, et la validation de production reste hors périmètre.
 
 <img src="./images/conception/session.png" alt="Session PostgreSQL et contrôles" style="max-width: 66.67%; height: auto;">
 

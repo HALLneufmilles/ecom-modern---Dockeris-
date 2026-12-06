@@ -1,4 +1,5 @@
 import { authenticate, defineMiddlewares, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { staffAuthBoundary } from "./staff-auth-boundary"
 import { MedusaError } from "@medusajs/framework/utils"
 import { deleteFilesWorkflow } from "@medusajs/medusa/core-flows"
 import {
@@ -112,6 +113,12 @@ export const trackAdminImageUploads = (
 
 export default defineMiddlewares({
   routes: [
+    staffAuthBoundary,
+    {
+      matcher: "/internal/staff/*",
+      methods: ["POST"],
+      bodyParser: { sizeLimit: "8kb" },
+    },
     {
       matcher: "/internal/guest/*",
       methods: ["POST"],

@@ -9,6 +9,7 @@ const { resolveCartCustomerAuth } = require("./cart-customer-auth");
 const dotenv = require("dotenv");
 const { storefrontConfig, isStorefrontFeatureEnabled } = require("./public/js/storefront-features");
 const { selectCategoryRecommendations } = require("./recommendations");
+const { registerStaffAccess } = require("./staff-access");
 
 dotenv.config();
 // firebase admin setup
@@ -90,6 +91,7 @@ let staticPath = path.join(__dirname, "public");
 const app = express();
 
 //middlewares
+registerStaffAccess(app, staticPath);
 app.use(express.static(staticPath));
 
 app.post("/stripe-checkout/webhook", express.raw({ type: "application/json" }), async (req, res) => {
@@ -1395,16 +1397,10 @@ app.post("/add-product", (req, res) => {
 
 // get products
 app.post("/get-products", (req, res) => {
-  let { email, id, tag } = req.body;
-
-  if (id) {
-    docRef = db.collection("products").doc(id);
-    // Si tag alors
-  } else if (tag) {
-    docRef = db.collection("products").where("tags", "array-contains", tag);
-  } else {
-    docRef = db.collection("products").where("email", "==", email);
-  }
+  const { id, tag } = req.body ?? {};
+  if (!id && !tag) return res.sendStatus(403);
+  const productsCollection = db.collection("products");
+  const docRef = id ? productsCollection.doc(id) : productsCollection.where("tags", "array-contains", tag);
 
   docRef.get().then((products) => {
     if (products.empty) {
@@ -1523,17 +1519,8 @@ app.get("/cart", (req, res) => {
 });
 
 app.post("/save-user-state", async (req, res) => {
-  const { email, tagsSeller } = req.body;
-
-  try {
-    if (tagsSeller) {
-      await db.collection("sellers").doc(email).set({ tagsSeller }, { merge: true });
-    }
-    return res.json("saved");
-  } catch (error) {
-    console.error(error);
-    return res.json("some error occurred in save. Try again");
-  }
+  if (req.body?.tagsSeller) return res.sendStatus(403);
+  return res.json("saved");
 });
 
 // app.post("/tagsSeller", (req, res) => {

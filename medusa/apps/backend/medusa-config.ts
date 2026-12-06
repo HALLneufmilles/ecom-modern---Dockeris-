@@ -1,4 +1,5 @@
 import { loadEnv, defineConfig } from "@medusajs/framework/utils";
+import { authMethodsPerActor, staffAuthModule } from "./src/modules/staff-password/config";
 
 loadEnv(process.env.NODE_ENV || "development", process.cwd());
 
@@ -10,6 +11,7 @@ module.exports = defineConfig({
       sslmode: "disable"
     },
     http: {
+      authMethodsPerActor,
       storeCors: process.env.STORE_CORS!,
       adminCors: process.env.ADMIN_CORS!,
       authCors: process.env.AUTH_CORS!,
@@ -34,6 +36,10 @@ module.exports = defineConfig({
     }
   },
   modules: [
+    staffAuthModule,
+    {
+      resolve: "./src/modules/store-staff",
+    },
     {
       resolve: "./src/modules/wishlist",
     },

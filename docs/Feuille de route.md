@@ -13,6 +13,7 @@
 - [6. Phase B — Reprendre F-07 à F-13](#6-phase-b--reprendre-f-07-à-f-13)
   - [Explications détaillées des actions B-01 à B-13](#explications-détaillées-des-actions-b-01-à-b-13)
     - [Plan de réalisation B-01](#plan-de-réalisation-b-01--conception-validée-le-03122026)
+    - [Bilan de validation B-01](#bilan-de-validation-b-01)
   - [Préparation V1 et dépendances vers V2](#préparation-v1-et-dépendances-vers-v2)
   - [Traçabilité des ajustements B-01 à B-13](#traçabilité-des-ajustements-b-01-à-b-13)
 - [7. Phase C — Fonctions métier complémentaires](#7-phase-c--fonctions-métier-complémentaires)
@@ -25,6 +26,7 @@
 
 | Date | Statut documentaire | Description | Chapitre(s) / paragraphe(s) |
 |---|---|---|---|
+| 06/12/2026 | Publication v2 | Clôture de B-01 après validation locale, résultats des cinq étapes et passage de la prochaine action à B-02. | § 3 et 6 ; suivi et sommaire |
 | 04/12/2026 | Première publication documentaire v1 | Consolidation des mises à jour précédentes, accès magasin, responsabilité des actions B-01 à B-13 et périmètre consultatif en C. | § 3, 6, 7 ; suivi et sommaire |
 | 03/12/2026 | En attente du prochain commit | Décisions validées du 03/12 : B-01 plan et critères de session/activation, rattachement parent, formulaire et SKU, conflits CSV, droits futurs ; treize actions et phase A conservées. | 6 à 9 ; traçabilité |
 | 01/12/2026 | En attente du prochain commit | Concertation B-01-CONCEPTION-MULTIBOUTIQUE-06 : identifiant Seller dédié validé ; précision du modèle simplifié d’appartenance par boutique proposé par Sol et des protections maintenues ; confirmation utilisateur du modèle encore attendue. | 6 : B-01, préparation V1, traçabilité |
@@ -40,15 +42,15 @@
 **Nom :** Feuille de route  
 **Projet :** E-commerce - Cloud / MVDW  
 **Date de création du présent fichier :** 29/11/2026  
-**Statut documentaire :** publication locale du 04/12/2026 en préparation du commit documentaire. La TODO reste privée. Les anciennes mentions « hors Git » et « en attente » du tableau décrivent les éditions de travail.
-**Version documentaire : v1**, premier indice publié. V1 désigne par ailleurs la version fonctionnelle mono-marchand.
+**Statut documentaire :** publication documentaire du 06/12/2026. La TODO reste privée. Les anciennes mentions « hors Git » et « en attente » du tableau décrivent les éditions de travail.
+**Version documentaire : v2**. V1 désigne par ailleurs la version fonctionnelle mono-marchand.
 **Architecture et périmètre conservés :** storefront JavaScript/Express et design existants, Seller MVDW natif, Medusa **2.19.0**, PostgreSQL, médias Medusa/Cloudflare R2 ; aucun basculement général en React.
 
 Cette feuille de route **pilote l'ordre des travaux**. La TODO privée conserve les améliorations et tâches différées, sans bloquer automatiquement l'étape en cours.
 
 **Règles de clôture :**
 
-- La liste du chapitre **5.3 (A3 : 5 actions)** reste **figée**. La liste du chapitre **6 (phase B : 13 actions)**, auparavant figée, fait l’objet de l’autorisation documentaire exceptionnelle **B-01-CONCEPTION-MULTIBOUTIQUE-05** : ajustements nécessaires permis, explicités dans la traçabilité du chapitre 6. Les treize références sont conservées. Les arbitrages sont validés en conception ; la réalisation de B-01 reste à engager après examen du bilan documentaire ; cette autorisation ne crée aucun précédent. Toute suppression d’une idée ou décision incompatible exige une proposition motivée, sa trace et un accord explicite avant suppression.
+- La liste du chapitre **5.3 (A3 : 5 actions)** reste **figée**. La liste du chapitre **6 (phase B : 13 actions)**, auparavant figée, fait l’objet de l’autorisation documentaire exceptionnelle **B-01-CONCEPTION-MULTIBOUTIQUE-05** : ajustements nécessaires permis, explicités dans la traçabilité du chapitre 6. Les treize références sont conservées. Les arbitrages sont validés en conception ; B-01 a été réalisée et validée localement le 06/12/2026 ; cette autorisation ne crée aucun précédent. Toute suppression d’une idée ou décision incompatible exige une proposition motivée, sa trace et un accord explicite avant suppression.
 - Les validations déjà obtenues en **A2 restent acquises** : pas de revalidation générale de ses paiements, commandes ou stocks. Un contrôle ciblé n'est admissible qu'en cas de changement touchant effectivement le parcours concerné ou de problème concret.
 - **Validation sur site** : vérification d'un parcours sur la boutique locale réellement exécutée, par l'utilisateur. **Test technique ciblé** : contrôle automatisé ou requête HTTP précise, lorsque le navigateur ne suffit pas à démontrer une protection. Les tests simulés ne sont pas présentés comme une validation sur site.
 - Réutiliser l'environnement local existant. Ne l'adapter **que si un problème concret empêche une validation ou risque d'affecter d'autres services** ; ne pas construire un nouveau laboratoire par principe.
@@ -114,7 +116,7 @@ Les préparations et migrations principales sont les acquis de départ de la sui
 
 ## 6. Phase B — Reprendre F-07 à F-13
 
-**État : ⬜ À venir. B-01 est la prochaine action à exécuter.**
+**État : B-01 réalisée et validée sur le site local le 06/12/2026. B-02 est la prochaine action et reste à commencer.**
 
 Dans les treize actions B, l’utilisateur des fonctions commerciales est l’**Administrateur magasin**. Les noms techniques historiques `/seller`, `seller.html` et `tagsSeller` désignent son espace. Le Service Client relève de la phase C.
 **Objet conservé :** administration du catalogue et fonctions restantes. La reprise Seller comprend maintenant l'import CSV validé comme besoin de **première version**, sans transformer la boutique en marketplace.
@@ -125,7 +127,7 @@ Dans les treize actions B, l’utilisateur des fonctions commerciales est l’**
 
 | Réf. | Action et condition de validation | Modalité de validation |
 |---|---|---|
-| ⬜ **B-01 · F-07** | Faire fonctionner l’accès au **compte Administrateur magasin précréé par l’Administrateur technique**, sans inscription libre : entreprise à identité stable distincte du gestionnaire authentifié, profil PostgreSQL léger, informations commerciales, statut et droits serveur, **un seul compte Administrateur magasin actif**. Utiliser un identifiant dédié du personnel, distinct du compte Customer ; réaliser Medusa Auth + provider personnel distinct, compte nominatif et session opaque PostgreSQL révocable ; code unique 30 min, inactivité 60 min, maximum 12 h ; autorité Medusa, rôle commercial et plafond contractuel ; appliquer la décision d’abandon des données legacy sans opération externe implicite. | **Validation sur site** de la connexion, du profil et de la déconnexion ; contrôle ciblé de la séparation Customer/personnel/Medusa Admin, du premier accès, de la révocation, des échéances, du plafond et des refus directs ; lien stable entreprise/compte personnel. |
+| ✅ **B-01 · F-07** | Faire fonctionner l’accès au **compte Administrateur magasin précréé par l’Administrateur technique**, sans inscription libre : entreprise à identité stable distincte du gestionnaire authentifié, profil PostgreSQL léger, informations commerciales, statut et droits serveur, **un seul compte Administrateur magasin actif**. Utiliser un identifiant dédié du personnel, distinct du compte Customer ; réaliser Medusa Auth + provider personnel distinct, compte nominatif et session opaque PostgreSQL révocable ; code unique 30 min, inactivité 60 min, maximum 12 h ; autorité Medusa, rôle commercial et plafond contractuel ; appliquer la décision d’abandon des données legacy sans opération externe implicite. | **Validation sur site** de la connexion, du profil et de la déconnexion ; contrôle ciblé de la séparation Customer/personnel/Medusa Admin, du premier accès, de la révocation, des échéances, du plafond et des refus directs ; lien stable entreprise/compte personnel. |
 | ⬜ **B-02 · F-08** | Faire fonctionner le **catalogue Seller** : attribution persistante des **30 produits F-14** à l’entreprise de la boutique par lien parent (Module Link privilégié à qualifier), liste et cartes, consultation, modification et suppression. **Retirer le lien Seller de la navigation publique** et conserver son accès personnel sécurisé, les pages existantes comme base/repli sans réexposer les routes legacy. | **Validation sur site** de la liste, des cartes, de la navigation et des accès ; contrôle ciblé du rattachement à l’entreprise. |
 | ⬜ **B-03 · F-09** | Valider la **création et la publication manuelles** : informations produit, variantes et SKU, prix, réductions, stocks par variante, images et tags, **sans répartition arbitraire du stock global ni changement visuel non approuvé**. Partager les opérations métier avec le CSV ; contrôler la chaîne variante/inventaire/emplacement autorisé ; SKU texte, prix commun avec exceptions, stock physique par variante entier ≥ 0, produit sans taille possible ; rattachement du parent et règles de publication arrêtées avant réalisation. | **Validation sur site** du formulaire et de la fiche publiée ; contrôles ciblés des opérations communes et de la propriété du stock. |
 | ⬜ **B-04 · F-10** | Valider **l'enregistrement, la reprise et la consultation privée des brouillons incomplets**, y compris avec le seul nom, **sans exposition dans le catalogue public**. | **Validation sur site** du brouillon et du refus d'accès public ; requête ciblée si nécessaire. |
@@ -174,7 +176,7 @@ MVDW et l’entrepreneur fixent au contrat le plafond de comptes autorisés. L�
 
 ##### Plan de réalisation B-01 — conception validée le 03/12/2026
 
-Un compte `store_admin` actif livré, entreprise stable, modèle nominatif permettant plusieurs comptes ultérieurs dans la limite contractuelle. Les trois profils sont retenus, Service Client consultatif en C. Provider `staff-password` / acteur `staff` envisagés pour les identifiants techniques ; privilégier l’interface publique Medusa si proportionnée, qualifier l’adaptateur pendant la première étape. Codes de premier accès et récupération assistée : 30 minutes, usage unique ; sessions PostgreSQL 60 minutes d’inactivité / 12 heures maximum, sans Redis nécessaire. Aucun accès commercial à Medusa Admin. Les cinq étapes ci-dessous reprennent le plan -13 ; aucun résultat n’est acquis à l’exécution. Le lancement effectif et les migrations suivent le périmètre autorisé ; tests isolés uniquement si conditions de sécurité réunies.
+Un compte `store_admin` actif livré, entreprise stable, modèle nominatif permettant plusieurs comptes ultérieurs dans la limite contractuelle. Les trois profils sont retenus, Service Client consultatif en C. Provider `staff-password` / acteur `staff` envisagés pour les identifiants techniques ; privilégier l’interface publique Medusa si proportionnée, qualifier l’adaptateur pendant la première étape. Codes de premier accès et récupération assistée : 30 minutes, usage unique ; sessions PostgreSQL 60 minutes d’inactivité / 12 heures maximum, sans Redis nécessaire. Aucun accès commercial à Medusa Admin. Les cinq étapes ci-dessous reprennent le plan -13 ; les résultats acquis au 06/12/2026 figurent dans le bilan ci-dessous. Le lancement effectif et les migrations suivent le périmètre autorisé ; tests isolés uniquement si conditions de sécurité réunies.
 
 La précréation ne demande pas d’interface graphique complète. Le moyen technique sera qualifié en B-01. La récupération est assistée par l’Administrateur technique après vérification d’identité.
 
@@ -206,6 +208,20 @@ La précréation ne demande pas d’interface graphique complète. Le moyen tech
 
 
 Les tests rapides et sûrs sont réalisés par Codex ; le parcours normal et les contrôles visuels par l’utilisateur. Le navigateur interactif Codex n’est pas autorisé sans accord. Les protections indispensables sont mises en place dès ouverture de la route. Le compte suspendu ou révoqué ne peut pas ressusciter une session ; les cookies Customer/invité restent intacts. En cas de blocage réel, attendre la décision ou validation requise. B-01 ne livre pas le catalogue complet ni le Service Client.
+
+##### Bilan de validation B-01
+
+| Étape | Résultat acquis |
+|---|---|
+| 1 — Provider personnel | Séparation effective du personnel, de Customer et de Medusa Admin validée en laboratoire. |
+| 2 — Entreprise et compte nominatif | Plafond contractuel concurrent et précréation rejouable validés sur PostgreSQL jetable. Précréation réussie sur le site local. |
+| 3 — Cycle de vie et sessions | Activation, usage unique et échéances du code, délais de session, changement de mot de passe, récupération assistée, suspension et révocation validés en laboratoire. |
+| 4 — Express et espace magasin | Raccordement, cookie dédié, accès directs et refus des écritures depuis une origine externe validés en laboratoire HTTP. |
+| 5 — Parcours et régressions | Précréation, génération du code temporaire, activation, première connexion, profil commercial, session après F5, changement du mot de passe, reconnexion et déconnexion validés sur le site local le **06/12/2026**. Après déconnexion, `/seller` affiche le formulaire, `/seller/access/profile` répond **401 Unauthorized** et `/addProduct.html` répond **404 Not Found**. |
+
+**Régressions Playwright.** `customer-session-restore.spec.js`, `sec01-existing-customers.spec.js` et `f17-wishlist.spec.js` ont donné **14 réussis, 1 ignoré attendu et 0 échoué** sur 15 scénarios en **40,8 secondes**. Les six mutations SEC-01 ont obtenu **PASS**. « F-17 - wishlist désactivée » est ignoré avec `wishlist: true` et nécessite `MVDW_FEATURE_WISHLIST=false`. La surveillance passive AUTH-02 reste applicable.
+
+**Travail différé.** Le contrôle TypeScript global reste échoué avec 56 diagnostics dans 15 fichiers préexistants, tous étrangers à B-01. Aucun diagnostic ne vise les fichiers de B-01. Cette limite ne conditionne pas le démarrage de B-02.
 
 #### B-02 · F-08 — Catalogue de l’Administrateur magasin et accès personnel
 
@@ -329,13 +345,13 @@ Réutiliser les champs et composants existants : nom, descriptions, tags, taille
 
 ### Préparation V1 et dépendances vers V2
 
-**Décisions acquises et portée :** Seller MVDW natif, une entreprise exploitante et un seul compte Administrateur magasin actif en V1 ; comptes précréés par l’Administrateur technique dans la limite contractuelle. Une identité d’entreprise stable, distincte du gestionnaire, porte la propriété du catalogue, des stocks, des tags et des médias. Le changement de personne gestionnaire ne doit pas changer cette propriété. La conception du modèle et de l’authentification est validée le 03/12 ; la réalisation reste à qualifier en B-01 ; aucun moteur de rôles générique ni second compte actif n’est requis pour fermer B.
+**Décisions acquises et portée :** Seller MVDW natif, une entreprise exploitante et un seul compte Administrateur magasin actif en V1 ; comptes précréés par l’Administrateur technique dans la limite contractuelle. Une identité d’entreprise stable, distincte du gestionnaire, porte la propriété du catalogue, des stocks, des tags et des médias. Le changement de personne gestionnaire ne doit pas changer cette propriété. La conception du modèle et de l’authentification est validée le 03/12 ; la réalisation de B-01 a été validée localement le 06/12/2026 ; aucun moteur de rôles générique ni second compte actif n’est requis pour fermer B.
 
 **Précision issue de B-01-CONCEPTION-MULTIBOUTIQUE-06 (Sol) :** Une entreprise exploitante par boutique, avec un identifiant stable distinct de celui du gestionnaire. L’appartenance des ressources au périmètre de la boutique découle de sa base dédiée : la proposition de Sol est de ne pas ajouter de `company_id` redondant sur chaque produit, variante, stock ou média. Les liens natifs Medusa, le périmètre des fiches gérables et les autorisations serveur restent à respecter. Les tags personnels inutilisés restent liés au profil d’entreprise ; les médias sont rattachés à la boutique dès leur import via le registre local `managed_media`, avec droits effectifs sur R2. Les imports locaux relèvent du contexte serveur de la boutique ; session, contenu, confirmation et reprise restent contrôlés. Les commandes et références historiques restent indépendantes du gestionnaire courant ; en V2 le compte Stripe historique doit être conservé. Ce modèle simplifié était une proposition de Sol, conservée pour mémoire. Arbitrage du 03/12/2026 : conserver un lien explicite Produit–Entreprise au niveau du parent (Module Link privilégié, à qualifier en B-02/B-03), sans dupliquer systématiquement company_id sur les variantes et stocks ; relations natives et autorisations restent nécessaires. La présence dans la base dédiée ne confère pas à elle seule un droit de modification ; l’Administrateur magasin gère la totalité du catalogue commercial local, selon ses droits ; le lien parent est conservé.
 
 **Compléments techniques du plan à mettre en œuvre :**
 
-- **B-01/B-12 :** distinguer la session du personnel de celle du Customer et contrôler le statut serveur. Le constat acquis #177 sur `emailpass` Medusa 2.19.0 signifie qu’un acteur Seller différent ne garantit pas, seul, deux secrets indépendants pour une même adresse. Le choix métier de l’identifiant dédié est arrêté le 01/12/2026 ; réaliser le provider personnel et démontrer l’indépendance effective des secrets et sessions pendant B-01. Aucune attribution de droits par égalité d’e-mails.
+- **B-01/B-12 :** distinguer la session du personnel de celle du Customer et contrôler le statut serveur. Le constat acquis #177 sur `emailpass` Medusa 2.19.0 signifie qu’un acteur Seller différent ne garantit pas, seul, deux secrets indépendants pour une même adresse. Le choix métier de l’identifiant dédié est arrêté le 01/12/2026 ; le provider personnel a été réalisé et l’indépendance des secrets et sessions a été validée pendant B-01. Aucune attribution de droits par égalité d’e-mails.
 - **B-02/B-05/B-06 :** conserver les pages Seller et formulaire comme base visuelle et possibilité de repli, mais sans restaurer leurs anciennes routes ou opérations non protégées. Attribuer les 30 produits F-14 à l’entreprise ; limiter la liste SKU et la résolution du produit parent au catalogue autorisé. Conserver les identités produit/variante et les références historiques utiles après suppression.
 - **B-03/B-08 :** partager les opérations métier Catalogue/Inventaire/Médias entre formulaire et CSV. Contrôler variante, article d’inventaire et emplacement autorisé, sans répartir arbitrairement un stock global. Cette mutualisation vise les besoins B existants, sans framework d’import générique.
 - **B-04 :** maintenir toutes les exclusions publiques des brouillons, y compris les accès par identifiant ; aucun changement de critère.
@@ -350,7 +366,7 @@ Réutiliser les champs et composants existants : nom, descriptions, tags, taille
 
 ### Traçabilité des ajustements B-01 à B-13
 
-Cette matrice décrit les écarts par rapport à la rédaction du 30/11/2026, leur justification et leurs limites. Les harmonisations reprennent des décisions déjà acquises ; les propositions ci-dessous retracent la préparation du plan. Les choix validés sont précisés dans B-01 et dans les sections de chaque action ; leur réalisation reste à valider en conditions normales. Aucune action B ajoutée, supprimée ou renumérotée ; aucun critère de phase A modifié.
+Cette matrice décrit les écarts par rapport à la rédaction du 30/11/2026, leur justification et leurs limites. Les harmonisations reprennent des décisions déjà acquises ; les propositions ci-dessous retracent la préparation du plan. Les choix validés sont précisés dans B-01 et dans les sections de chaque action ; B-01 est validée en conditions normales sur le site local et les actions suivantes restent à valider. Aucune action B ajoutée, supprimée ou renumérotée ; aucun critère de phase A modifié.
 
 | Réf. | Changement précis du tableau ou des explications | Raison, impact V1 et dépendance V2 |
 |---|---|---|

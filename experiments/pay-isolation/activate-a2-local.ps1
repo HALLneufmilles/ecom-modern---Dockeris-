@@ -1,6 +1,7 @@
 param(
     [switch]$GuestStep5,
-    [ValidateSet('Enable','Disable')][string]$GuestCheckout
+    [ValidateSet('Enable','Disable')][string]$GuestCheckout,
+    [switch]$StaffAccessRefresh
 )
 # Local activation only; no migrations, npm installation, pull or financial call.
 $ErrorActionPreference='Stop'
@@ -24,7 +25,8 @@ function Get-A2SourceFiles([string]$Root) {
 }
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if ([IO.Path]::GetFullPath((Get-Location).Path) -cne $repo) { throw 'Run from repository root.' }
-$guestMode=$GuestStep5 -or [bool]$GuestCheckout
+if ($StaffAccessRefresh -and ($GuestStep5 -or $GuestCheckout)) { throw 'Select only the staff refresh operation.' }
+$guestMode=$GuestStep5 -or [bool]$GuestCheckout -or $StaffAccessRefresh
 $guestCheckoutFlag=if ($GuestCheckout -eq 'Enable') { 'local-a2' } else { 'disabled' }
 $guestMedusaCheckoutFlag=if ($GuestCheckout) { $guestCheckoutFlag } elseif ($GuestStep5) { 'local-a2' } else { 'disabled' }
 if ($guestMode) {
@@ -33,6 +35,7 @@ if ($guestMode) {
     }
     . (Join-Path $PSScriptRoot 'guest-local-operations.ps1')
 }
+if ($StaffAccessRefresh) { . (Join-Path $PSScriptRoot 'staff-local-operations.ps1') }
 function D([string[]]$Arguments,[string]$InputText='') {
     $previous=$ErrorActionPreference
     try {
@@ -93,6 +96,13 @@ if ($lines.Count -ne 2 -or $lines[0] -cnotmatch '^A2_DATABASE_URL=(postgresql://
 $appUrl=$Matches[1]
 if ($guestMode) {
     Initialize-GuestStep5
+    if ($StaffAccessRefresh) {
+        $guestCheckoutFlag=(Get-GuestEnv $guestBefore['server-dev'])['MVDW_GUEST_CHECKOUT_ENABLED']
+        $guestMedusaCheckoutFlag=(Get-GuestEnv $guestBefore.medusa)['MVDW_GUEST_CHECKOUT_ENABLED']
+        if ($guestCheckoutFlag -notin @('local-a2','disabled') -or $guestMedusaCheckoutFlag -notin @('local-a2','disabled')) {
+            throw 'Existing guest checkout authorization is not explicit.'
+        }
+    }
     if ($GuestStep5 -and -not $GuestCheckout -and
         (Get-GuestEnv $guestBefore['server-dev'])['MVDW_GUEST_CHECKOUT_ENABLED'] -ceq 'local-a2') {
         throw 'Express already has guest authorization. Select -GuestCheckout Enable or Disable explicitly.'
@@ -142,6 +152,7 @@ if ($base.Id -cne $old.Image) {
 $hashCommand='console.log(require(''node:crypto'').createHash(''sha256'').update(require(''node:fs'').readFileSync(''/medusa/package-lock.json'')).digest(''hex''))'
 $imageLock=(D ($docker+@('exec',$old.Id,'node','-e',$hashCommand))).Trim()
 if ($imageLock -cne (Get-FileHash -LiteralPath (Join-Path $repo 'medusa/package-lock.json') -Algorithm SHA256).Hash.ToLowerInvariant()) { throw 'Linux dependency lock differs. No installation or download attempted.' }
+if ($StaffAccessRefresh) { Initialize-StaffLocalSecret }
 $nonce=[Guid]::NewGuid().ToString('N')
 $tempRoot=[IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $build=[IO.Path]::GetFullPath((Join-Path $tempRoot "a2-activation-$nonce"))
@@ -188,7 +199,12 @@ COPY backend/ /medusa/apps/backend/
         return
     }
     $phase='backend-recreation'
-    D ($compose+@('up','-d','--no-deps','--no-build','--pull','never','medusa')) | Out-Null
+    if ($StaffAccessRefresh) {
+        Assert-StaffRefreshCompose
+        D ($compose+@('up','-d','--no-deps','--no-build','--pull','never','--force-recreate','medusa','server-dev')) | Out-Null
+    } else {
+        D ($compose+@('up','-d','--no-deps','--no-build','--pull','never','medusa')) | Out-Null
+    }
     function Wait-Backend {
         $payload=@{source=$checkSource;preflight=$false}|ConvertTo-Json -Compress
         for ($attempt=0;$attempt -lt 40;$attempt++) {
@@ -202,6 +218,10 @@ COPY backend/ /medusa/apps/backend/
     }
     Wait-Backend
     Write-Output 'A2_LOCAL_RESTRICTED_RUNTIME=SUCCESS'
+    if ($StaffAccessRefresh) {
+        Test-StaffRefreshRuntime
+        return
+    }
     $phase='backend-restart'
     D ($compose+@('restart','medusa')) | Out-Null
     Wait-Backend

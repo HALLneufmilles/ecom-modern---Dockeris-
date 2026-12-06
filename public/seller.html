@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 
 <head>
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Seller Dashboard</title>
+    <title>Administrateur magasin</title>
     
     <link rel="stylesheet" href="css/homesliders.css">
     <link rel="stylesheet" href="css/search.css">
@@ -16,7 +16,7 @@
 
 <body>
 
-    <img src="img/loader.gif" class="loader" alt="">
+    <img src="img/loader.gif" class="loader hide" alt="">
 
     <div class="alert-box">
         <img src="img/error.png" class="alert-img" alt="">
@@ -24,6 +24,53 @@
     </div>
 
     <a href="index.html" ><img src="img/dark-logo.png" class="logo" alt=""></a>
+
+    <section class="become-seller">
+        <h1 class="heading">Administrateur magasin</h1>
+        <p id="staff-message" class="des" role="status"></p>
+        <div id="staff-access">
+            <form id="staff-login" class="apply-form" method="post" action="/seller/access/login">
+                <label for="staff-identifier">Identifiant</label>
+                <input id="staff-identifier" name="identifier" required maxlength="64" autocomplete="username">
+                <label for="staff-password">Mot de passe</label>
+                <input id="staff-password" name="password" type="password" required autocomplete="current-password">
+                <button class="submit-btn" type="submit">Se connecter</button>
+            </form>
+            <details>
+                <summary>Premier accès ou récupération</summary>
+                <form id="staff-activation" class="apply-form" method="post" action="/seller/access/activate">
+                    <label for="staff-activation-identifier">Identifiant</label>
+                    <input id="staff-activation-identifier" name="identifier" required maxlength="64" autocomplete="username">
+                    <label for="staff-code">Code temporaire</label>
+                    <input id="staff-code" name="code" type="password" required maxlength="43" autocomplete="one-time-code">
+                    <label for="staff-new-password">Nouveau mot de passe</label>
+                    <input id="staff-new-password" name="password" type="password" required minlength="12" autocomplete="new-password">
+                    <button class="submit-btn" type="submit">Activer le compte</button>
+                </form>
+            </details>
+        </div>
+        <div id="staff-profile" class="hide">
+            <p data-profile="fullName"></p>
+            <dl class="des">
+                <dt>Entreprise</dt><dd data-profile="name"></dd>
+                <dt>Adresse</dt><dd data-profile="address"></dd>
+                <dt>Présentation</dt><dd data-profile="about"></dd>
+                <dt>Téléphone</dt><dd data-profile="phone"></dd>
+                <dt>E-mail commercial</dt><dd data-profile="email"></dd>
+            </dl>
+            <details>
+                <summary>Changer le mot de passe</summary>
+                <form id="staff-password-change" class="apply-form" method="post" action="/seller/access/password">
+                    <label for="staff-current-password">Mot de passe actuel</label>
+                    <input id="staff-current-password" name="currentPassword" type="password" required autocomplete="current-password">
+                    <label for="staff-replacement-password">Nouveau mot de passe</label>
+                    <input id="staff-replacement-password" name="password" type="password" required minlength="12" autocomplete="new-password">
+                    <button class="submit-btn" type="submit">Enregistrer</button>
+                </form>
+            </details>
+            <button type="button" class="submit-btn" id="staff-logout">Se déconnecter</button>
+        </div>
+    </section>
 
     <!-- become seller element -->
     <div class="become-seller hide">
@@ -87,9 +134,7 @@
         </div> -->
     </div>
 
-    <script src="js/token.js"></script>
-    <script src="js/createSellerCards.js"></script>
-    <script src="js/seller.js"></script>
+    <script src="/js/staff-access.js" defer></script>
 
 </body>
 
